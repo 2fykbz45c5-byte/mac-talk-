@@ -413,6 +413,64 @@ main>.notice{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index
  font-weight:850;
  text-align:center;
 }
+
+.student-waiting-guide {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 22px auto;
+  padding: 28px 24px;
+  border: 3px solid #ffc629;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #eaf3ff, #fff7d6);
+  box-shadow: 0 8px 24px rgba(16, 36, 62, 0.16);
+  text-align: center;
+}
+
+.student-waiting-guide .guide-title {
+  color: #10243e;
+  font-size: 26px;
+  font-weight: 900;
+  margin-bottom: 18px;
+}
+
+.student-waiting-guide .guide-message {
+  color: #174b91;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.6;
+  margin: 14px 0;
+}
+
+.student-waiting-guide .guide-submit {
+  display: inline-block;
+  margin: 12px 0;
+  padding: 13px 22px;
+  border-radius: 12px;
+  background: #ffc629;
+  color: #10243e;
+  font-size: 21px;
+  font-weight: 900;
+}
+
+.student-waiting-guide .guide-warning {
+  margin-top: 20px;
+  padding: 18px;
+  border: 2px solid #dc2626;
+  border-radius: 14px;
+  background: #fee2e2;
+  color: #991b1b;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.5;
+}
+
+.student-waiting-guide .guide-note {
+  margin-top: 14px;
+  color: #166534;
+  font-size: 17px;
+  font-weight: 800;
+}
+
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script></head><body><header class="live-header"><b class="live-brand">Mac<span>&</span>Talk · Live Quiz</b><span id="liveQuizName" class="live-quiz-name">Loading quiz…</span><span id="roomPlayerCount" class="room-player-count" aria-label="Players in this room">0</span><span id="pin" class="pin"></span></header><main><div id="notice" class="notice"></div><section class="panel"><h1 id="title">Connecting…</h1><p class="muted" id="status">Connecting to the quiz room.</p><div id="hostControls" hidden><h3>Teacher controls</h3><div id="questionControls" class="row"></div><div class="row" style="margin-top:12px"><button class="btn yellow" id="reveal">Reveal answer</button><span class="muted" style="font-weight:800">Teacher-controlled question flow</span>
 
@@ -1243,36 +1301,58 @@ function render(q,revealed,started,myAnswer=null){
  }
 
  if(!q){
- $("questionTitle").textContent="Waiting for your teacher";
+  $("questionTitle").textContent = "Waiting for your teacher";
 
- if(!host){
-  $("questionArea").innerHTML=`
-   <div class="waiting-question">
-    <strong>Waiting for your teacher to start the quiz…</strong>
+  if(!host){
+    $("questionArea").innerHTML = `
+      <div class="student-waiting-guide">
 
-    <p style="margin-top:18px;color:var(--navy);font-size:17px">
-     📢 Don't forget to submit your answer after each question
-     before the time runs out.
-    </p>
+        <div class="guide-title">
+          📢 IMPORTANT! READ BEFORE THE QUIZ
+        </div>
 
-    <p style="font-size:15px">
-     The <strong>Submit answer</strong> button will appear
-     at the bottom of each question.
-    </p>
+        <div class="guide-message">
+          Welcome to the Mac&Talk Quiz!
+        </div>
 
-    <p style="font-size:14px">
-     Make sure you submit your answer before the countdown ends!
-    </p>
-   </div>`;
- }else{
-  $("questionArea").innerHTML=`
-   <div class="waiting-question">
-    Waiting for the first question. Start the quiz when ready.
-   </div>`;
- }
+        <div class="guide-message">
+          You must submit your answer after EVERY question
+          before the countdown reaches zero.
+        </div>
 
- $("timer").textContent="";
- return;
+        <div class="guide-submit">
+          👇 SUBMIT ANSWER
+        </div>
+
+        <div class="guide-message">
+          The Submit answer button will appear at the
+          bottom of each question.
+        </div>
+
+        <div class="guide-warning">
+          ⚠️ IMPORTANT WARNING<br>
+          If you do not click the Submit answer button
+          before the time runs out, your answer will be
+          counted as INCORRECT!
+        </div>
+
+        <div class="guide-note">
+          ✅ Select your answer, click Submit answer,
+          and make sure your submission is confirmed.
+        </div>
+
+      </div>
+    `;
+  }else{
+    $("questionArea").innerHTML = `
+      <div class="waiting-question">
+        Waiting for the first question. Start the quiz when ready.
+      </div>
+    `;
+  }
+
+  $("timer").textContent = "";
+  return;
 }
 
  const type=questionType(q);
