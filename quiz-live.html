@@ -1458,6 +1458,7 @@ function render(q,revealed,started,myAnswer=null){
   questionClock=setInterval(updateClock,250);
  }
 }
+
 async function submitAnswer(qid,opt){
 
  if(answerSent)return;
@@ -1486,21 +1487,19 @@ async function submitAnswer(qid,opt){
   );
 
   if(error){
+
    if(/already submitted an answer|already submitted|answer already exists/i.test(
     String(error.message||"")
    )){
-    notice("Your submission has been successfully submitted.");
     lastPlayerRenderKey="";
-    poll().catch(()=>{});
+    await poll();
     return;
    }
 
    throw error;
   }
 
-  notice("Your submission has been successfully submitted.");
-
-  // Refresh once to display the confirmation under the question.
+  // Refresh the question to show the existing success message.
   lastPlayerRenderKey="";
   await poll();
 
