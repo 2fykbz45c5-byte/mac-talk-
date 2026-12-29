@@ -150,6 +150,18 @@
 .announcement-history-item small{display:block;margin-top:8px;color:var(--muted);font-size:10px}
 @media(max-width:650px){.announcement-recipients{grid-template-columns:1fr}.announcement-actions{align-items:stretch}.announcement-actions .btn{width:100%}}
 
+
+/* Quiz Center print/export dialog */
+.quiz-export-overlay{position:fixed;inset:0;background:rgba(8,20,36,.62);z-index:10000;display:none;align-items:center;justify-content:center;padding:18px}
+.quiz-export-overlay.open{display:flex}
+.quiz-export-dialog{background:#fff;color:var(--navy);width:min(520px,100%);border-radius:16px;padding:22px;box-shadow:0 22px 70px rgba(0,0,0,.25)}
+.quiz-export-dialog h2{margin:0 0 8px;font-size:21px}.quiz-export-dialog p{color:var(--muted);line-height:1.5}
+.quiz-export-choice{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:12px;padding:15px;margin-top:12px;color:var(--navy)}
+.quiz-export-choice:hover{border-color:var(--blue);background:#f7faff}
+.quiz-export-choice strong{display:block;margin-bottom:5px}.quiz-export-choice small{color:var(--muted);line-height:1.4}
+.quiz-export-count{margin-top:16px}.quiz-export-count label{display:block;font-weight:700;margin-bottom:7px}.quiz-export-count input{width:100%;padding:11px;border:1px solid var(--line);border-radius:9px}
+.quiz-export-footer{display:flex;justify-content:flex-end;margin-top:18px}
+@media(max-width:600px){.quiz-export-dialog{padding:17px}.quiz-actions{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -332,12 +344,95 @@ function notice(msg,type="success"){const n=$("notice");n.textContent=msg;n.clas
 function gate(title,msg,showLink=true){$("gateTitle").textContent=title;$("gateText").textContent=msg;$("spinner").classList.add("hidden");if(showLink)$("gateActions").classList.remove("hidden")}
 
 /* ================= MAC&TALK TEACHER QUIZ CENTER ================= */
+
 let teacherQuizzes=[];
+let activeExportQuizId=null;
+function closeQuizExportModal(){
+ const overlay=$("quizExportOverlay");if(overlay)overlay.classList.remove("open");
+ activeExportQuizId=null;$("quizExportCount").hidden=true;
+}
+function openQuizExportModal(id){
+ const q=teacherQuizzes.find(item=>item.id===id);if(!q)return notice("Quiz not found.","error");
+ activeExportQuizId=id;$("quizExportQuizName").textContent=q.title||"Selected quiz";
+ $("quizExportCount").hidden=true;$("quizExportStudentCount").value="20";
+ $("quizExportOverlay").classList.add("open");
+}
+function printEscape(value){
+ return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+function quizOptionList(options){
+ let list=options;
+ if(typeof list==="string"){try{list=JSON.parse(list)}catch(_){list=[]}}
+ if(!Array.isArray(list))return [];
+ return list.map((item,index)=>typeof item==="string"?{id:String(index+1),text:item}:item||{});
+}
+function quizQuestionMarkup(question,index,compact){
+ const text=printEscape(question.question_text||"");
+ const opts=quizOptionList(question.options);
+ const exp=String(question.explanation||"");
+ const type=(exp.match(/^\[([^\]]+)\]/)||[])[1]||"multiple_choice";
+ let answer="";
+ if(type==="matching"||opts.some(o=>o.match_text)){
+  answer=`<div class="matching">${opts.map((o,i)=>`<div class="match-row"><span>${printEscape(o.text||"")}</span><span class="match-line"></span><span>${compact?"":" "}${printEscape(o.match_text||"")}</span></div>`).join("")}</div>`;
+ }else if(opts.length){
+  answer=`<div class="choices">${opts.map((o,i)=>`<div class="choice"><b>${printEscape(o.id||String.fromCharCode(65+i))}.</b> ${printEscape(o.text||"")}</div>`).join("")}</div>`;
+ }else{
+  const lines=type==="long_answer"?4:type==="fill_blank"?1:2;
+  answer=`<div class="answer-lines">${Array.from({length:lines},()=>"<div></div>").join("")}</div>`;
+ }
+ return `<section class="question"><div class="question-heading"><span class="q-number">${index+1}.</span><span>${text}</span><span class="points">${Number(question.points)||1} pt</span></div>${answer}</section>`;
+}
+async function fetchQuizForExport(id){
+ const {data:quiz,error}=await supabase.from("quizzes").select("id,title,description,subject").eq("id",id).single();
+ if(error)throw error;
+ const {data:questions,error:qError}=await supabase.from("quiz_questions").select("id,position,question_text,options,points,explanation").eq("quiz_id",id).order("position",{ascending:true});
+ if(qError)throw qError;
+ return {quiz,questions:questions||[]};
+}
+function openQuizPrintDocument(quiz,questions,mode,count=1){
+ const compact=mode==="student";
+ const title=printEscape(quiz.title||"Quiz");
+ const questionHtml=questions.map((q,i)=>quizQuestionMarkup(q,i,compact)).join("");
+ const copies=compact?Array.from({length:count},(_,i)=>`<article class="student-copy ${i?"new-copy":""}"><div class="student-top"><div class="student-name">Student name: <span></span></div><div class="copy-number">Copy ${i+1}</div></div><header class="quiz-title"><div class="brand">MAC&amp;TALK · QUIZ CENTER</div><h1>${title}</h1><p>${printEscape(quiz.subject||"")}</p></header>${questionHtml}</article>`).join(""):`<article class="full-quiz"><header class="quiz-title"><div class="brand">MAC&amp;TALK · QUIZ CENTER</div><h1>${title}</h1><p>${printEscape(quiz.subject||"")}</p><div class="description">${printEscape(quiz.description||"")}</div></header>${questionHtml}</article>`;
+ const w=window.open("","_blank");
+ if(!w){notice("Allow pop-ups for Mac&Talk to print the PDF.","error");return}
+ w.document.open();w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title} - ${compact?"Student Worksheets":"Quiz"}</title><style>
+ @page{size:A4;margin:${compact?"10mm":"17mm"}}
+ *{box-sizing:border-box}body{margin:0;color:#17283d;font: ${compact?"10.5pt":"12pt"} Arial,sans-serif}
+ .quiz-title{text-align:center;border-bottom:2px solid #10243e;padding:0 0 ${compact?"7mm":"12mm"};margin-bottom:${compact?"5mm":"10mm"}}
+ .brand{font-size:9pt;letter-spacing:1.5px;font-weight:bold;color:#3867a0}
+ h1{font-size:${compact?"19pt":"25pt"};margin:7px 0;color:#10243e}
+ .quiz-title p{margin:4px 0;color:#52647a}.description{margin-top:10px;line-height:1.5}
+ .question{padding:${compact?"3mm 0":"6mm 0"};border-bottom:1px solid #dce3eb;break-inside:avoid}
+ .question-heading{display:flex;gap:8px;align-items:flex-start;font-weight:700;line-height:1.45}
+ .q-number{color:#1d5b9b;flex:0 0 auto}.points{margin-left:auto;white-space:nowrap;color:#66758a;font-size:9pt;font-weight:normal}
+ .choices{display:grid;grid-template-columns:${compact?"repeat(2,minmax(0,1fr))":"repeat(2,minmax(0,1fr))"};gap:${compact?"2mm 5mm":"4mm 8mm"};margin:${compact?"2mm 0 0 6mm":"4mm 0 0 9mm"}}
+ .choice{line-height:1.35;overflow-wrap:anywhere}.choice b{color:#1d5b9b}
+ .answer-lines{margin:3mm 0 0 6mm}.answer-lines div{height:${compact?"7mm":"11mm"};border-bottom:1px solid #b9c5d2}
+ .matching{margin:3mm 0 0 6mm}.match-row{display:grid;grid-template-columns:1fr 15mm 1fr;gap:3mm;align-items:center;margin:2mm 0}.match-line{border-bottom:1px solid #7f8da0;height:5mm}
+ .student-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:5mm;font-weight:bold}
+ .student-name span{display:inline-block;width:65mm;border-bottom:1px solid #333;height:5mm}
+ .copy-number{font-size:8pt;color:#66758a}
+ .student-copy.new-copy{break-before:page;page-break-before:always}
+ @media screen{body{background:#e9edf3;padding:12mm}.student-copy,.full-quiz{background:white;max-width:210mm;margin:0 auto 10mm;padding:10mm;box-shadow:0 2px 14px #0002}}
+ @media print{.student-copy,.full-quiz{box-shadow:none}}
+ </style></head><body>${copies}<script>window.onload=()=>setTimeout(()=>window.print(),350);<\\/script></body></html>`);
+ w.document.close();
+}
+async function exportTeacherQuiz(id,mode,count=1){
+ try{
+  const {quiz,questions}=await fetchQuizForExport(id);
+  if(!questions.length)return notice("This quiz has no questions to export.","error");
+  openQuizPrintDocument(quiz,questions,mode,count);
+  closeQuizExportModal();
+ }catch(error){notice("Could not prepare the quiz: "+error.message,"error")}
+}
+
 async function loadTeacherQuizzes(){
  const {data,error}=await supabase.from("quizzes").select("id,title,description,subject,status,created_at,quiz_questions(id)").order("created_at",{ascending:false});
  if(error)throw error;teacherQuizzes=data||[];
  if($("teacherQuestionQuiz"))$("teacherQuestionQuiz").innerHTML=teacherQuizzes.map(q=>`<option value="${esc(q.id)}">${esc(q.title)} · ${q.quiz_questions?.length||0} questions</option>`).join("")||'<option value="">Create a quiz first</option>';
- $("teacherQuizList").innerHTML=teacherQuizzes.length?teacherQuizzes.map(q=>`<article class="quiz-item"><div class="quiz-item-head"><div><h3>${esc(q.title)}</h3><div class="quiz-meta">${esc(q.subject||"No subject")} · ${q.quiz_questions?.length||0} questions</div></div><span class="pill ${q.status==="published"?"pill-approved":"pill-pending"}">${esc(q.status)}</span></div><div class="quiz-actions"><button class="btn btn-primary btn-small" data-teacher-quiz-launch="${esc(q.id)}">Start this quiz</button><button class="btn btn-light btn-small" data-teacher-quiz-publish="${esc(q.id)}">Publish</button><button class="btn btn-danger btn-small" data-teacher-quiz-delete="${esc(q.id)}">Delete</button></div></article>`).join(""):'<p class="empty">You have not created any quizzes yet.</p>';
+ $("teacherQuizList").innerHTML=teacherQuizzes.length?teacherQuizzes.map(q=>`<article class="quiz-item"><div class="quiz-item-head"><div><h3>${esc(q.title)}</h3><div class="quiz-meta">${esc(q.subject||"No subject")} · ${q.quiz_questions?.length||0} questions</div></div><span class="pill ${q.status==="published"?"pill-approved":"pill-pending"}">${esc(q.status)}</span></div><div class="quiz-actions"><button class="btn btn-primary btn-small" data-teacher-quiz-launch="${esc(q.id)}">Start this quiz</button><button class="btn btn-light btn-small" data-teacher-quiz-export="${esc(q.id)}">Print / Export</button><button class="btn btn-light btn-small" data-teacher-quiz-publish="${esc(q.id)}">Publish</button><button class="btn btn-danger btn-small" data-teacher-quiz-delete="${esc(q.id)}">Delete</button></div></article>`).join(""):'<p class="empty">You have not created any quizzes yet.</p>';
 }
 async function createTeacherQuiz(){
  const title=$("teacherQuizTitle").value.trim();if(!title)return notice("Enter a quiz title.","error");
@@ -1090,7 +1185,22 @@ document.querySelectorAll(".nav button[data-page]").forEach(b=>b.addEventListene
 $("announcementSelectAll")?.addEventListener("change",e=>document.querySelectorAll(".announcement-recipient-check").forEach(x=>x.checked=e.target.checked));
 $("announcementRecipients")?.addEventListener("change",syncAnnouncementSelectAll);
 $("sendAnnouncementBtn")?.addEventListener("click",()=>sendTeacherAnnouncement());
-$("refreshAnnouncementsBtn")?.addEventListener("click",()=>loadTeacherAnnouncementHistory());$("signOutBtn").addEventListener("click",signOut);$("settingsSignOutBtn").addEventListener("click",signOut);$("leaveRoomBtn").addEventListener("click",leaveRoom);$("launchRoomBtn").addEventListener("click",()=>launchRoom($("roomSessionSelect").value));document.addEventListener("click",e=>{const room=e.target.closest("[data-room]");if(room)return launchRoom(room.dataset.room);const edit=e.target.closest("[data-edit]");if(edit){const s=sessions.find(x=>String(x.id)===edit.dataset.edit);if(s)openModal(s);return}const del=e.target.closest("[data-delete]");if(del)deleteSession(del.dataset.delete)});
+$("refreshAnnouncementsBtn")?.addEventListener("click",()=>loadTeacherAnnouncementHistory());$("signOutBtn").addEventListener("click",signOut);$("settingsSignOutBtn").addEventListener("click",signOut);$("leaveRoomBtn").addEventListener("click",leaveRoom);$("launchRoomBtn").addEventListener("click",()=>launchRoom($("roomSessionSelect").value));
+$("closeQuizExport")?.addEventListener("click",closeQuizExportModal);
+$("cancelQuizExport")?.addEventListener("click",closeQuizExportModal);
+$("quizExportOverlay")?.addEventListener("click",e=>{if(e.target.id==="quizExportOverlay")closeQuizExportModal()});
+$("printAllQuizBtn")?.addEventListener("click",()=>{if(activeExportQuizId)exportTeacherQuiz(activeExportQuizId,"full")});
+$("studentWorksheetsBtn")?.addEventListener("click",()=>$("quizExportCount").hidden=false);
+$("generateStudentWorksheetsBtn")?.addEventListener("click",()=>{
+ const count=Number($("quizExportStudentCount").value);
+ if(!Number.isInteger(count)||count<1||count>300)return notice("Enter a number between 1 and 300.","error");
+ if(activeExportQuizId)exportTeacherQuiz(activeExportQuizId,"student",count);
+});
+document.addEventListener("click",e=>{
+ const exportButton=e.target.closest("[data-teacher-quiz-export]");
+ if(exportButton){openQuizExportModal(exportButton.dataset.teacherQuizExport);return;}
+});
+document.addEventListener("click",e=>{const room=e.target.closest("[data-room]");if(room)return launchRoom(room.dataset.room);const edit=e.target.closest("[data-edit]");if(edit){const s=sessions.find(x=>String(x.id)===edit.dataset.edit);if(s)openModal(s);return}const del=e.target.closest("[data-delete]");if(del)deleteSession(del.dataset.delete)});
 /* File-to-quiz importer: review and validate before inserting into Supabase. */
 let teacherImportedQuestions=[];
 function teacherImportStatus(message,type=''){const el=$("teacherImportStatus");el.textContent=message;el.className='import-status '+type;}
@@ -1234,4 +1344,29 @@ document.addEventListener("click",e=>{const del=e.target.closest("[data-delete-c
 
 init();
 </script>
+
+<div class="quiz-export-overlay" id="quizExportOverlay" role="dialog" aria-modal="true" aria-labelledby="quizExportTitle">
+ <div class="quiz-export-dialog">
+  <div style="display:flex;justify-content:space-between;gap:12px;align-items:center">
+   <h2 id="quizExportTitle">Print / Export Quiz</h2>
+   <button type="button" class="btn btn-light btn-small" id="closeQuizExport" aria-label="Close">✕</button>
+  </div>
+  <p id="quizExportQuizName"></p>
+  <button type="button" class="quiz-export-choice" id="printAllQuizBtn">
+   <strong>Print All Quiz</strong>
+   <small>Complete quiz in a spacious, clear A4 layout with comfortable spacing and readable question sections.</small>
+  </button>
+  <button type="button" class="quiz-export-choice" id="studentWorksheetsBtn">
+   <strong>Generate Student Worksheets</strong>
+   <small>One compact PDF print document containing an individual copy for each student, designed to use no more than 2–3 pages per copy where content length allows.</small>
+  </button>
+  <div class="quiz-export-count" id="quizExportCount" hidden>
+   <label for="quizExportStudentCount">Number of students</label>
+   <input id="quizExportStudentCount" type="number" min="1" max="300" step="1" value="20">
+   <p>Each copy includes a student name line and all quiz questions, without the answer key.</p>
+   <button type="button" class="btn btn-primary" id="generateStudentWorksheetsBtn">Generate worksheets</button>
+  </div>
+  <div class="quiz-export-footer"><button type="button" class="btn btn-light" id="cancelQuizExport">Cancel</button></div>
+ </div>
+</div>
 </body></html>
