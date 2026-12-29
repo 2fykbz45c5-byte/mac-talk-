@@ -1423,32 +1423,38 @@ function render(q,revealed,started,myAnswer=null){
  }
 
  // Multiple-choice questions
- else{
+else{
 
-  h+='<div class="options">';
+  // Only highlight an option if the student selected it
+  // for this exact question.
+  const selected =
+    !answerSent &&
+    String(selectedOptionId ?? "") !== "";
 
-  for(const o of q.options||[]){
+  h += '<div class="options">';
 
-   const selected=
-    String(selectedOptionId)===String(o.id);
+  for(const o of q.options || []){
 
-   h+=`
-    <button
-     type="button"
-     class="option ${selected?"selected":""}"
-     ${!canAnswer?"disabled":""}
-     data-select-answer="${esc(o.id)}"
-     data-qid="${esc(q.id)}">
+    const isSelected =
+      selected &&
+      String(selectedOptionId) === String(o.id);
 
-     <span class="option-letter">${esc(o.id)}</span>
-     <span>${esc(o.text)}</span>
+    h += `
+      <button
+        type="button"
+        class="option ${isSelected ? "selected" : ""}"
+        ${!canAnswer ? "disabled" : ""}
+        data-select-answer="${esc(o.id)}"
+        data-qid="${esc(q.id)}">
 
-    </button>`;
+        <span class="option-letter">${esc(o.id)}</span>
+        <span>${esc(o.text)}</span>
+
+      </button>`;
   }
 
-  h+='</div>';
-
- }
+  h += '</div>';
+}
 
  // One Submit button for all question types
  if(canAnswer){
@@ -1739,24 +1745,30 @@ $("questionArea").addEventListener("click",async e=>{
   }
  }
  // Select a multiple-choice answer without submitting it.
-const option=e.target.closest("[data-select-answer]");
+ // Select an option without revealing whether it is correct.
+ const option = e.target.closest("[data-select-answer]");
 
-if(option&&!host&&!answerSent){
+ if(option && !host && !answerSent){
 
- selectedOptionId=option.dataset.selectAnswer;
+   const clickedQuestionId = String(option.dataset.qid);
 
- $("questionArea")
-  .querySelectorAll("[data-select-answer]")
-  .forEach(button=>{
-   button.classList.toggle(
-    "selected",
-    button.dataset.selectAnswer===selectedOptionId
-   );
-  });
+   if(clickedQuestionId !== String(activePlayerQuestion?.id)){
+     return;
+   }
 
- return;
-}
+   selectedOptionId = option.dataset.selectAnswer;
 
+   $("questionArea")
+     .querySelectorAll("[data-select-answer]")
+     .forEach(button => {
+       const isSelected =
+         button.dataset.selectAnswer === selectedOptionId;
+
+       button.classList.toggle("selected", isSelected);
+     });
+
+   return;
+ }
 // Submit all question types.
 const submitButton=e.target.closest(
  "[data-submit-student-answer]"
