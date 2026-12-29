@@ -39,41 +39,371 @@ h1{font-size:clamp(30px,4vw,48px);margin:9px 0 8px;font-weight:1000}
 .name{font-weight:850;overflow-wrap:anywhere}
 .score{background:#fff2cf;padding:7px 11px;border-radius:9px;font-weight:950;white-space:nowrap}
 @media(max-width:560px){main{margin:18px auto;padding:0 11px 28px}.panel{padding:17px 12px}.podium{gap:7px}.winner{padding:14px 5px 12px}.winner.first{padding:20px 6px 17px;transform:translateY(-7px)}.item{grid-template-columns:38px minmax(0,1fr) auto;padding:12px 10px;gap:7px}.score{padding:6px 7px;font-size:12px}}
+
+.btn{
+ border:0;
+ border-radius:10px;
+ padding:12px 19px;
+ background:var(--navy);
+ color:#fff;
+ font-weight:900;
+ cursor:pointer;
+}
+.btn:disabled{opacity:.6;cursor:not-allowed}
+.source-tag{
+ display:inline-block;
+ margin-left:9px;
+ padding:4px 8px;
+ border-radius:7px;
+ background:#edf2f8;
+ color:#52647a;
+ font-size:11px;
+ font-weight:900;
+ vertical-align:middle;
+}
+.source-tag.paper{
+ background:#fff2cf;
+ color:#8a6100;
+}
+.publish-message{
+ padding:13px;
+ margin-top:14px;
+ border-radius:10px;
+ background:#f7f9fc;
+ color:var(--navy);
+ font-weight:750;
+}
 </style>
 </head>
 <body>
 <header>Mac<span>&</span>Talk · Quiz Results</header>
 <main>
 <section class="panel">
-<div class="top">
-<div class="kicker">Quiz completed</div>
-<h1 id="title">Final Winners</h1>
-<p class="muted" id="meta">Loading the final classement…</p>
-</div>
+  <div class="top">
+    <div class="kicker">Quiz completed</div>
+    <h1 id="title">Final Winners</h1>
+    <p class="muted" id="meta">Loading the final classement…</p>
+
+    <div id="resultActions" hidden style="margin-top:18px">
+      <button class="btn" id="publishFinalResults" type="button">
+        Publish Final Results
+      </button>
+      <p id="publishStatus" class="muted"></p>
+    </div>
+  </div>
 <div class="podium" id="podium" aria-live="polite"></div>
 <div class="all-title">Full classement</div>
 <div class="results-list" id="results"></div>
 </section>
 </main>
+
 <script type="module">
 import{createClient}from"https://esm.sh/@supabase/supabase-js@2";
-const sb=createClient("https://gprdmwjqgyrvqrgjkycc.supabase.co","sb_publishable_uBlQa2v-VS9OYVRk3FEE4A_CwmVPVH4");
-const $=id=>document.getElementById(id),sid=new URLSearchParams(location.search).get("session");
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const sb=createClient(
+ "https://gprdmwjqgyrvqrgjkycc.supabase.co",
+ "sb_publishable_uBlQa2v-VS9OYVRk3FEE4A_CwmVPVH4",
+ {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}
+);
+
+const $=id=>document.getElementById(id);
+const sid=new URLSearchParams(location.search).get("session");
+const token=sid?sessionStorage.getItem("quiz_token_"+sid):null;
+
+let isStaff=false;
+let isPublished=false;
+
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+}[c]));
+
+function findResultRows(payload,depth=0){
+ if(depth>4||payload==null)return [];
+
+ if(typeof payload==="string"){
+  try{return findResultRows(JSON.parse(payload),depth+1)}
+  catch{return []}
+ }
+
+ if(Array.isArray(payload)){
+  if(payload.length===0)return payload;
+  const first=payload[0];
+  if(first&&typeof first==="object")return payload;
+  return [];
+ }
+
+ if(typeof payload!=="object")return [];
+
+ const preferred=[
+  "results",
+  "ranking",
+  "leaderboard",
+  "students",
+  "final_results",
+  "rows"
+ ];
+
+ for(const key of preferred){
+  if(Array.isArray(payload[key]))return payload[key];
+ }
+
+ for(const value of Object.values(payload)){
+  if(Array.isArray(value)){
+   const rows=findResultRows(value,depth+1);
+   if(rows.length)return rows;
+  }
+ }
+
+ return [];
+}
+
+function findPublished(payload,fallback){
+ if(payload&&typeof payload==="object"){
+  const keys=[
+   "results_published",
+   "published",
+   "is_published",
+   "final_results_published"
+  ];
+
+  for(const key of keys){
+   if(typeof payload[key]==="boolean")return payload[key];
+   if(payload[key]==="true")return true;
+   if(payload[key]==="false")return false;
+  }
+ }
+
+ return !!fallback;
+}
+
+function normalizeResults(rows){
+ return rows.map((row,index)=>{
+  const name=
+   row.student_name ??
+   row.nickname ??
+   row.name ??
+   row.player_name ??
+   row.display_name ??
+   row.student ??
+   "Student";
+
+  const score=Number(
+   row.score ??
+   row.total_score ??
+   row.final_score ??
+   row.points ??
+   0
+  );
+
+  const source=String(
+   row.source ??
+   row.student_type ??
+   row.entry_type ??
+   row.participant_type ??
+   row.type ??
+   "Online"
+  );
+
+  return{
+   name:String(name),
+   score:Number.isFinite(score)?score:0,
+   source:/paper/i.test(source)?"Paper":"Online",
+   rank:Number(row.rank)||index+1,
+   originalIndex:index
+  };
+ }).sort((a,b)=>
+  a.rank-b.rank ||
+  b.score-a.score ||
+  a.originalIndex-b.originalIndex
+ );
+}
+
+function renderWaiting(){
+ $("title").textContent="Waiting for Final Results";
+ $("meta").textContent="Your teacher has not published the final scores yet.";
+
+ $("podium").innerHTML="";
+ $("results").innerHTML=`
+  <div class="publish-message">
+   Waiting for the announcement of the final scores.
+   Please return when your teacher has published the results.
+  </div>`;
+
+ $("resultActions").hidden=true;
+}
+
+function renderResults(ranked){
+ const podiumOrder=[
+  {p:ranked[1],rank:2,cls:"second",medal:"🥈"},
+  {p:ranked[0],rank:1,cls:"first",medal:"🥇"},
+  {p:ranked[2],rank:3,cls:"third",medal:"🥉"}
+ ];
+
+ $("podium").innerHTML=podiumOrder
+  .filter(x=>x.p)
+  .map(x=>`
+   <div class="winner ${x.cls}">
+    <div class="medal">${x.medal}</div>
+    <div class="place">
+     ${x.rank===1?"Champion":"Place "+x.rank}
+    </div>
+    <div class="winner-name">${esc(x.p.name)}</div>
+    <div class="winner-score">
+     ${x.p.score} points
+     <span class="source-tag ${x.p.source==="Paper"?"paper":""}">
+      ${x.p.source}
+     </span>
+    </div>
+    <div class="podium-base"></div>
+   </div>
+  `).join("");
+
+ $("results").innerHTML=ranked.map((student,index)=>`
+  <div class="item">
+   <span class="rank">#${student.rank||index+1}</span>
+   <span class="name">
+    ${esc(student.name)}
+    <span class="source-tag ${student.source==="Paper"?"paper":""}">
+     ${student.source}
+    </span>
+   </span>
+   <span class="score">${student.score} points</span>
+  </div>
+ `).join("")||`
+  <p class="muted" style="padding:16px">
+   No students have participated yet.
+  </p>`;
+}
+
+async function detectStaff(session){
+ const{data:{user}}=await sb.auth.getUser();
+
+ if(!user)return false;
+
+ const{data:profile,error}=await sb
+  .from("profiles")
+  .select("role,status,is_blocked")
+  .eq("id",user.id)
+  .maybeSingle();
+
+ if(error)throw error;
+
+ if(!profile)return false;
+
+ const allowed=
+  ["admin","teacher"].includes(profile.role)&&
+  profile.status==="approved"&&
+  !profile.is_blocked;
+
+ return allowed&&(
+  session.owner_id===user.id||
+  profile.role==="admin"
+ );
+}
+
+async function publishResults(){
+ const button=$("publishFinalResults");
+
+ if(!isStaff||isPublished)return;
+
+ const confirmed=confirm(
+  "Publish the final results? All students will be able to see the combined ranking."
+ );
+
+ if(!confirmed)return;
+
+ button.disabled=true;
+ button.textContent="Publishing…";
+
+ try{
+  const{error}=await sb.rpc("quiz_publish_final_results",{
+   p_session_id:sid
+  });
+
+  if(error)throw error;
+
+  await load();
+
+ }catch(error){
+  $("publishStatus").textContent=
+   "Could not publish results: "+error.message;
+
+  button.disabled=false;
+  button.textContent="Publish Final Results";
+ }
+}
+
 async function load(){
  if(!sid)throw Error("Missing session ID.");
- const{data:s,error}=await sb.from("quiz_sessions").select("id,pin,status,created_at,quizzes(title)").eq("id",sid).single();
- if(error)throw error;
- $("title").textContent=s.quizzes?.title||"Final Winners";
- $("meta").textContent="PIN "+s.pin+" · "+s.status+" · "+new Date(s.created_at).toLocaleString();
- const{data:players,error:e}=await sb.from("quiz_players").select("nickname,score").eq("session_id",sid).order("score",{ascending:false});
- if(e)throw e;
- const ranked=(players||[]).slice().sort((a,b)=>(Number(b.score)||0)-(Number(a.score)||0));
- const podiumOrder=[{p:ranked[1],rank:2,cls:"second",medal:"🥈"},{p:ranked[0],rank:1,cls:"first",medal:"🥇"},{p:ranked[2],rank:3,cls:"third",medal:"🥉"}];
- $("podium").innerHTML=podiumOrder.filter(x=>x.p).map(x=>`<div class="winner ${x.cls}"><div class="medal">${x.medal}</div><div class="place">${x.rank===1?"Champion":"Place "+x.rank}</div><div class="winner-name">${esc(x.p.nickname)}</div><div class="winner-score">${Number(x.p.score)||0} points</div><div class="podium-base"></div></div>`).join("");
- $("results").innerHTML=ranked.map((p,i)=>`<div class="item"><span class="rank">#${i+1}</span><span class="name">${esc(p.nickname)}</span><span class="score">${Number(p.score)||0} points</span></div>`).join("")||'<p class="muted" style="padding:16px">No players yet.</p>';
+
+ const{data:session,error:sessionError}=await sb
+  .from("quiz_sessions")
+  .select("id,owner_id,pin,status,created_at,results_published,quizzes(title)")
+  .eq("id",sid)
+  .single();
+
+ if(sessionError)throw sessionError;
+
+ isStaff=await detectStaff(session);
+
+ const{data:finalData,error:resultsError}=await sb.rpc(
+  "quiz_get_final_results",
+  {
+   p_session_id:sid,
+   p_player_token:isStaff?null:token
+  }
+ );
+
+ if(resultsError)throw resultsError;
+
+ isPublished=findPublished(
+  finalData,
+  session.results_published
+ );
+
+ $("title").textContent=session.quizzes?.title||"Final Results";
+
+ if(!isStaff&&!isPublished){
+  renderWaiting();
+  return;
+ }
+
+ const rows=findResultRows(finalData);
+ const ranked=normalizeResults(rows);
+
+ $("meta").textContent=
+  "PIN "+session.pin+
+  " · "+session.status+
+  " · "+ranked.length+" students"+
+  (isPublished?" · Final scores published":" · Teacher preview");
+
+ if(isStaff){
+  $("resultActions").hidden=false;
+
+  if(isPublished){
+   $("publishFinalResults").hidden=true;
+   $("publishStatus").textContent="Final results have been published.";
+  }else{
+   $("publishFinalResults").hidden=session.status!=="finished";
+   $("publishStatus").textContent=
+    session.status==="finished"
+     ?"Review all students, then publish the final results."
+     :"Finish the quiz before publishing the final results.";
+  }
+ }else{
+  $("resultActions").hidden=true;
+ }
+
+ renderResults(ranked);
 }
-load().catch(e=>$("meta").textContent=e.message);
+
+$("publishFinalResults").addEventListener("click",publishResults);
+
+load().catch(error=>{
+ $("meta").textContent="Could not load results: "+error.message;
+ console.error("Quiz results error:",error);
+});
 </script>
+
 </body>
 </html>
