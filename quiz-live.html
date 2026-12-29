@@ -379,6 +379,40 @@ main>.notice{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index
   grid-template-columns:1fr;
  }
 }
+
+.option.selected{
+ border:3px solid var(--yellow)!important;
+ background:#fff5d6!important;
+}
+
+.student-submit-area{
+ display:flex;
+ justify-content:center;
+ margin:22px 0;
+}
+
+.student-submit-btn{
+ min-width:200px;
+ padding:15px 28px;
+ font-size:18px;
+ border-radius:12px;
+}
+
+.student-submit-btn:disabled{
+ opacity:.6;
+ cursor:not-allowed;
+}
+
+.student-submission-success{
+ margin:16px 0;
+ padding:12px 16px;
+ border-radius:10px;
+ background:#eaf8ef;
+ color:#187343;
+ font-size:15px;
+ font-weight:850;
+ text-align:center;
+}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script></head><body><header class="live-header"><b class="live-brand">Mac<span>&</span>Talk · Live Quiz</b><span id="liveQuizName" class="live-quiz-name">Loading quiz…</span><span id="roomPlayerCount" class="room-player-count" aria-label="Players in this room">0</span><span id="pin" class="pin"></span></header><main><div id="notice" class="notice"></div><section class="panel"><h1 id="title">Connecting…</h1><p class="muted" id="status">Connecting to the quiz room.</p><div id="hostControls" hidden><h3>Teacher controls</h3><div id="questionControls" class="row"></div><div class="row" style="margin-top:12px"><button class="btn yellow" id="reveal">Reveal answer</button><span class="muted" style="font-weight:800">Teacher-controlled question flow</span>
 
@@ -420,6 +454,9 @@ const $=id=>document.getElementById(id),p=new URLSearchParams(location.search),s
 let activeQuestionId=null,activeQuestionRevealed=false,questionClock=null,leaderboardActionTimer=null;
 let revealRequestedFor="",leaderboardVisible=false,latestPlayers=[];
 let lastPlayerRenderKey="";
+let selectedOptionId=null;
+let activePlayerQuestion=null;
+let lastPlayerQuestionId="";
 let noticeTimer=null,noticeHideTimer=null;
 
 let paperCorrection={
@@ -1116,7 +1153,12 @@ async function poll(){
    if(leaderboardVisible)updateLeaderboard();
 
    answerSent=!!data.my_answer;
+   const incomingQuestionId=String(data.question?.id||"");
 
+   if(incomingQuestionId!==lastPlayerQuestionId){
+    selectedOptionId=null;
+    lastPlayerQuestionId=incomingQuestionId;
+   }
  // Build a key representing the actual question state.
  const renderKey=[
   data.status,
@@ -1192,67 +1234,283 @@ function correctAnswerMarkup(q,type){
  return esc(q.correct_option_id||"—");
 }
 function render(q,revealed,started,myAnswer=null){
- if(questionClock){clearInterval(questionClock);questionClock=null;}
- if(!q){$("questionTitle").textContent="Waiting for the first question";$("questionArea").innerHTML='<div class="waiting-question">The question will appear here automatically when your teacher starts the quiz.</div>';$("timer").textContent="";return;}
+
+ activePlayerQuestion=q||null;
+
+ if(questionClock){
+  clearInterval(questionClock);
+  questionClock=null;
+ }
+
+ if(!q){
+  $("questionTitle").textContent="Waiting for the first question";
+  $("questionArea").innerHTML=
+   '<div class="waiting-question">The question will appear here automatically when your teacher starts the quiz.</div>';
+  $("timer").textContent="";
+  return;
+ }
+
  const type=questionType(q);
+ const canAnswer=!host&&!answerSent&&!revealed;
+
+ // Preserve existing text and matching selections.
  const previousTextAnswer=$("textAnswer")?.value||"";
  const previousMatches={};
- $("questionArea")?.querySelectorAll("[data-match-left]").forEach(el=>{previousMatches[el.dataset.matchLeft]=el.value;});
+
+ $("questionArea")?.querySelectorAll("[data-match-left]").forEach(el=>{
+  previousMatches[el.dataset.matchLeft]=el.value;
+ });
+
  $("questionTitle").textContent=q.question_text;
- let h=q.image_url?`<img class="question-image" src="${esc(q.image_url)}" alt="Question image">`:"";
+
+ let h=q.image_url
+  ?`<img class="question-image" src="${esc(q.image_url)}" alt="Question image">`
+  :"";
+
+ // Writing questions
  if(type==="fill_blank"||type==="short_answer"){
-  h+=`<div class="answer-entry"><input id="textAnswer" type="text" autocomplete="off" placeholder="Write your answer…" ${host||answerSent||revealed?"disabled":""}><button class="btn yellow" type="button" data-submit-text data-qid="${esc(q.id)}" ${host||answerSent||revealed?"disabled":""}>Submit answer</button></div>`;
- }else if(type==="matching"){
+
+  h+=`
+   <div class="answer-entry">
+    <input
+     id="textAnswer"
+     type="text"
+     autocomplete="off"
+     placeholder="Write your answer…"
+     ${!canAnswer?"disabled":""}>
+   </div>`;
+
+ }
+
+ // Matching questions
+ else if(type==="matching"){
+
   const pairs=q.options||[];
   const right=pairs.slice().sort(()=>Math.random()-.5);
+
   h+='<div class="matching-answer-list">';
+
   for(const pair of pairs){
-   h+=`<div class="matching-answer-row"><label>${esc(pair.text)}</label><span class="matching-arrow">↔</span><select data-match-left="${esc(pair.id)}" ${host||answerSent||revealed?"disabled":""}><option value="">Choose a match…</option>${right.map(option=>`<option value="${esc(option.id)}">${esc(option.match_text||option.text)}</option>`).join("")}</select></div>`;
+
+   h+=`
+    <div class="matching-answer-row">
+     <label>${esc(pair.text)}</label>
+     <span class="matching-arrow">↔</span>
+
+     <select
+      data-match-left="${esc(pair.id)}"
+      ${!canAnswer?"disabled":""}>
+
+      <option value="">Choose a match…</option>
+
+      ${right.map(option=>`
+       <option value="${esc(option.id)}">
+        ${esc(option.match_text||option.text)}
+       </option>
+      `).join("")}
+
+     </select>
+    </div>`;
   }
+
   h+='</div>';
-  h+=`<div class="answer-entry"><button class="btn yellow" type="button" data-submit-matching data-qid="${esc(q.id)}" ${host||answerSent||revealed?"disabled":""}>Submit matches</button></div>`;
- }else{
+
+ }
+
+ // Multiple-choice questions
+ else{
+
   h+='<div class="options">';
-  for(const o of q.options||[])h+=`<button class="option" ${host||answerSent||revealed?"disabled":""} data-answer="${esc(o.id)}" data-qid="${esc(q.id)}"><span class="option-letter">${esc(o.id)}</span><span>${esc(o.text)}</span></button>`;
-  h+='</div>';
- }
- if(revealed){
-  h+=`<div class="answer-reveal"><div><div class="correct-label">✓ Correct answer</div><div class="correct-answer">${correctAnswerMarkup(q,type)}</div></div><div class="explanation-block"><span class="explanation-title">Explanation</span><div class="explanation-text">${esc(cleanExplanation(q.explanation))}</div></div>`;
-  h+='<div id="correctionActions" class="correction-actions"></div></div>';
- }
- $("questionArea").innerHTML=h;
- const restoredText=$("textAnswer");if(restoredText&&previousTextAnswer&&!answerSent)restoredText.value=previousTextAnswer;
- $("questionArea").querySelectorAll("[data-match-left]").forEach(el=>{if(previousMatches[el.dataset.matchLeft]&&!answerSent)el.value=previousMatches[el.dataset.matchLeft];});
- if(revealed)renderCorrectionActions(q);
- const updateClock=async()=>{
-  if(!started||!q.timer_seconds){$("timer").textContent="";return;}
-  const left=Math.max(0,q.timer_seconds-Math.floor((Date.now()-new Date(started).getTime())/1000));
-  const mm=String(Math.floor(left/60)).padStart(2,"0"),ss=String(left%60).padStart(2,"0");
-  $("timer").textContent=left===0?"TIME ENDED":"TIME  "+mm+":"+ss;$("timer").classList.toggle("time-ended",left===0);
-  if(left===0&&host&&!revealed&&revealRequestedFor!==String(q.id)){
-   revealRequestedFor=String(q.id);const{error}=await supabase.rpc("quiz_reveal_answer",{p_session_id:sid});
-   if(error){revealRequestedFor="";notice("Could not reveal the correction: "+error.message);}
+
+  for(const o of q.options||[]){
+
+   const selected=
+    String(selectedOptionId)===String(o.id);
+
+   h+=`
+    <button
+     type="button"
+     class="option ${selected?"selected":""}"
+     ${!canAnswer?"disabled":""}
+     data-select-answer="${esc(o.id)}"
+     data-qid="${esc(q.id)}">
+
+     <span class="option-letter">${esc(o.id)}</span>
+     <span>${esc(o.text)}</span>
+
+    </button>`;
   }
- };
- updateClock();if(started&&q.timer_seconds)questionClock=setInterval(updateClock,250);
-}
-async function submitAnswer(qid,opt){
- if(answerSent)return;
- answerSent=true;
- // Lock every answer control immediately; the player gets one submission per question.
- $("questionArea").querySelectorAll("button.option, [data-submit-text], [data-submit-matching], #textAnswer, [data-match-left]").forEach(control=>{control.disabled=true;});
- delayedSubmissionNotice("Answer submitted. Wait for the correction when the timer ends.");
- const{error}=await supabase.rpc("quiz_submit_answer",{p_session_id:sid,p_player_token:token,p_question_id:qid,p_option_id:opt});
- if(error){
-  // A repeated request can happen if the player taps twice or the network retries.
-  // Treat the server's one-answer rule as an already-completed submission, not an error to show.
-  if(/already submitted an answer|already submitted|answer already exists/i.test(String(error.message||""))){
-   answerSent=true;
-   poll().catch(()=>{});
+
+  h+='</div>';
+
+ }
+
+ // One Submit button for all question types
+ if(canAnswer){
+
+  h+=`
+   <div class="student-submit-area">
+    <button
+     type="button"
+     class="btn yellow student-submit-btn"
+     data-submit-student-answer
+     data-qid="${esc(q.id)}">
+     Submit answer
+    </button>
+   </div>`;
+
+ }
+
+ // Successful submission message
+ if(!host&&answerSent&&!revealed){
+
+  h+=`
+   <div class="student-submission-success">
+    ✓ Your submission has been successfully submitted.
+   </div>`;
+
+ }
+
+ // Answer correction
+ if(revealed){
+
+  h+=`
+   <div class="answer-reveal">
+    <div>
+     <div class="correct-label">✓ Correct answer</div>
+     <div class="correct-answer">
+      ${correctAnswerMarkup(q,type)}
+     </div>
+    </div>
+
+    <div class="explanation-block">
+     <span class="explanation-title">Explanation</span>
+     <div class="explanation-text">
+      ${esc(cleanExplanation(q.explanation))}
+     </div>
+    </div>
+
+    <div id="correctionActions" class="correction-actions"></div>
+   </div>`;
+ }
+
+ $("questionArea").innerHTML=h;
+
+ // Restore text answer
+ const restoredText=$("textAnswer");
+
+ if(restoredText&&previousTextAnswer&&!answerSent){
+  restoredText.value=previousTextAnswer;
+ }
+
+ // Restore matching selections
+ $("questionArea").querySelectorAll("[data-match-left]").forEach(el=>{
+  if(previousMatches[el.dataset.matchLeft]&&!answerSent){
+   el.value=previousMatches[el.dataset.matchLeft];
+  }
+ });
+
+ if(revealed){
+  renderCorrectionActions(q);
+ }
+
+ // Question timer
+ const updateClock=async()=>{
+
+  if(!started||!q.timer_seconds){
+   $("timer").textContent="";
    return;
   }
+
+  const left=Math.max(
+   0,
+   q.timer_seconds-
+   Math.floor((Date.now()-new Date(started).getTime())/1000)
+  );
+
+  const mm=String(Math.floor(left/60)).padStart(2,"0");
+  const ss=String(left%60).padStart(2,"0");
+
+  $("timer").textContent=
+   left===0?"TIME ENDED":"TIME  "+mm+":"+ss;
+
+  $("timer").classList.toggle("time-ended",left===0);
+
+  if(left===0&&host&&!revealed&&
+     revealRequestedFor!==String(q.id)){
+
+   revealRequestedFor=String(q.id);
+
+   const{error}=await supabase.rpc("quiz_reveal_answer",{
+    p_session_id:sid
+   });
+
+   if(error){
+    revealRequestedFor="";
+    notice("Could not reveal the correction: "+error.message);
+   }
+  }
+ };
+
+ updateClock();
+
+ if(started&&q.timer_seconds){
+  questionClock=setInterval(updateClock,250);
+ }
+}
+async function submitAnswer(qid,opt){
+
+ if(answerSent)return;
+
+ answerSent=true;
+
+ const button=$("questionArea").querySelector(
+  "[data-submit-student-answer]"
+ );
+
+ if(button){
+  button.disabled=true;
+  button.textContent="Submitting…";
+ }
+
+ try{
+
+  const{error}=await supabase.rpc(
+   "quiz_submit_answer",
+   {
+    p_session_id:sid,
+    p_player_token:token,
+    p_question_id:qid,
+    p_option_id:opt
+   }
+  );
+
+  if(error){
+   if(/already submitted an answer|already submitted|answer already exists/i.test(
+    String(error.message||"")
+   )){
+    notice("Your submission has been successfully submitted.");
+    lastPlayerRenderKey="";
+    poll().catch(()=>{});
+    return;
+   }
+
+   throw error;
+  }
+
+  notice("Your submission has been successfully submitted.");
+
+  // Refresh once to display the confirmation under the question.
+  lastPlayerRenderKey="";
+  await poll();
+
+ }catch(error){
+
   answerSent=false;
+
   notice("Your answer could not be submitted: "+error.message);
+
+  lastPlayerRenderKey="";
   poll().catch(()=>{});
  }
 }
@@ -1376,14 +1634,99 @@ $("questionArea").addEventListener("click",async e=>{
    return;
   }
  }
- const textSubmit=e.target.closest("[data-submit-text]");
- if(textSubmit&&!host){const input=$("textAnswer");const value=input?.value?.trim();if(!value){notice("Write your answer before submitting.");return;}submitAnswer(textSubmit.dataset.qid,value);return;}
- const matchingSubmit=e.target.closest("[data-submit-matching]");
- if(matchingSubmit&&!host){const selects=[...$("questionArea").querySelectorAll("[data-match-left]")];const mapping={};for(const select of selects){if(!select.value){notice("Choose a match for every item before submitting.");return;}mapping[select.dataset.matchLeft]=select.value;}submitAnswer(matchingSubmit.dataset.qid,JSON.stringify(mapping));return;}
- const answer=e.target.closest("[data-answer]");
- if(answer&&!host)submitAnswer(answer.dataset.qid,answer.dataset.answer);
+ // Select a multiple-choice answer without submitting it.
+const option=e.target.closest("[data-select-answer]");
+
+if(option&&!host&&!answerSent){
+
+ selectedOptionId=option.dataset.selectAnswer;
+
+ $("questionArea")
+  .querySelectorAll("[data-select-answer]")
+  .forEach(button=>{
+   button.classList.toggle(
+    "selected",
+    button.dataset.selectAnswer===selectedOptionId
+   );
+  });
+
+ return;
+}
+
+// Submit all question types.
+const submitButton=e.target.closest(
+ "[data-submit-student-answer]"
+);
+
+if(submitButton&&!host&&!answerSent){
+
+ const q=activePlayerQuestion;
+
+ if(!q){
+  notice("Question not available.");
+  return;
+ }
+
+ const type=questionType(q);
+ let answer="";
+
+ // Writing question
+ if(type==="fill_blank"||type==="short_answer"){
+
+  answer=$("textAnswer")?.value.trim()||"";
+
+  if(!answer){
+   notice("Write your answer before submitting.");
+   return;
+  }
+ }
+
+ // Matching question
+ else if(type==="matching"){
+
+  const selects=[
+   ...$("questionArea").querySelectorAll("[data-match-left]")
+  ];
+
+  const mapping={};
+
+  for(const select of selects){
+
+   if(!select.value){
+    notice("Choose a match for every item before submitting.");
+    return;
+   }
+
+   mapping[select.dataset.matchLeft]=select.value;
+  }
+
+  answer=JSON.stringify(mapping);
+ }
+
+ // Multiple-choice question
+ else{
+
+  if(!selectedOptionId){
+   notice("Select an answer before submitting.");
+   return;
+  }
+
+  answer=selectedOptionId;
+ }
+
+ await submitAnswer(q.id,answer);
+ return;
+}
 });
-$("reveal").onclick=async()=>{const{error}=await supabase.rpc("quiz_reveal_answer",{p_session_id:sid});if(error)notice(error.message);else poll()};
+$("reveal").onclick=async()=>{
+ const{error}=await supabase.rpc(
+  "quiz_reveal_answer",
+  {p_session_id:sid}
+ );
+
+ if(error)notice(error.message);
+ else poll();
+};
 $("finish").onclick=finishQuiz;
 async function detectTeacherAccess(){
  const{data:{user}}=await supabase.auth.getUser();
