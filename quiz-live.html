@@ -286,7 +286,44 @@ main>.notice{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index
 .paper-error{color:#b42318;font-weight:750;margin-top:10px}
 .paper-success{color:#187343;font-weight:750;margin-top:10px}
 
+.paper-method-options{
+ display:grid;
+ grid-template-columns:1fr 1fr;
+ gap:12px;
+}
 
+.paper-method-option{
+ display:flex;
+ align-items:center;
+ gap:10px;
+ padding:16px;
+ border:2px solid #dce4ef;
+ border-radius:12px;
+ background:#f8faff;
+ cursor:pointer;
+ font-weight:850;
+ transition:.15s;
+}
+
+.paper-method-option:has(input:checked){
+ border-color:var(--yellow);
+ background:#fff8df;
+}
+
+.paper-method-option input{
+ width:18px;
+ height:18px;
+ padding:0;
+ border:0;
+ accent-color:var(--navy);
+ flex-shrink:0;
+}
+
+@media(max-width:600px){
+ .paper-method-options{
+  grid-template-columns:1fr;
+ }
+}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script></head><body><header class="live-header"><b class="live-brand">Mac<span>&</span>Talk · Live Quiz</b><span id="liveQuizName" class="live-quiz-name">Loading quiz…</span><span id="roomPlayerCount" class="room-player-count" aria-label="Players in this room">0</span><span id="pin" class="pin"></span></header><main><div id="notice" class="notice"></div><section class="panel"><h1 id="title">Connecting…</h1><p class="muted" id="status">Connecting to the quiz room.</p><div id="hostControls" hidden><h3>Teacher controls</h3><div id="questionControls" class="row"></div><div class="row" style="margin-top:12px"><button class="btn yellow" id="reveal">Reveal answer</button><span class="muted" style="font-weight:800">Teacher-controlled question flow</span>
 
@@ -379,29 +416,42 @@ function renderPaperCountStep(){
 function renderPaperStudentStep(){
  const number=paperCorrection.current+1;
 
- $("paperCorrectionTitle").textContent=
-  "Paper Student "+number;
+ $("paperCorrectionTitle").textContent="Paper Student "+number;
 
  $("paperCorrectionDescription").textContent=
-  "Enter this student's name and choose how you want to correct the paper.";
+  "Enter this student's name and choose a correction method.";
 
  $("paperCorrectionContent").innerHTML=`
   <div class="paper-progress">
    Student ${number} of ${paperCorrection.total}
   </div>
+
   <div class="paper-field">
    <label for="paperStudentName">Student name</label>
    <input id="paperStudentName" type="text"
     maxlength="120" placeholder="Enter student name">
   </div>
+
   <div class="paper-field">
-   <label for="paperCorrectionMethod">Correction method</label>
-   <select id="paperCorrectionMethod">
-    <option value="question_by_question">Correct question by question</option>
-    <option value="final_score">Enter final score directly</option>
-   </select>
+   <label>Correction method</label>
+
+   <div class="paper-method-options">
+    <label class="paper-method-option">
+     <input type="radio" name="paperCorrectionMethod"
+      value="question_by_question" checked>
+     <span>Correct question by question</span>
+    </label>
+
+    <label class="paper-method-option">
+     <input type="radio" name="paperCorrectionMethod"
+      value="final_score">
+     <span>Enter final score directly</span>
+    </label>
+   </div>
   </div>
+
   <div id="paperCorrectionError" class="paper-error"></div>
+
   <div class="paper-actions">
    <button class="btn" type="button" data-paper-close>Cancel</button>
    <button class="btn yellow" type="button" data-paper-create>
@@ -409,10 +459,18 @@ function renderPaperStudentStep(){
    </button>
   </div>`;
 }
-
 async function createPaperStudent(){
  const name=$("paperStudentName").value.trim();
- const method=$("paperCorrectionMethod").value;
+ const selectedMethod=document.querySelector(
+ 'input[name="paperCorrectionMethod"]:checked'
+);
+
+if(!selectedMethod){
+ paperError("Choose a correction method.");
+ return;
+}
+
+const method=selectedMethod.value;
 
  if(!name){
   paperError("Enter the student's name.");
