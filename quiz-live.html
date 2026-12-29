@@ -324,6 +324,61 @@ main>.notice{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index
   grid-template-columns:1fr;
  }
 }
+
+/* Clickable Correct / False choices */
+.paper-choice{
+ display:grid;
+ grid-template-columns:1fr 1fr;
+ gap:10px;
+ margin-top:10px;
+}
+
+.paper-answer-option{
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ gap:9px;
+ padding:13px;
+ border:2px solid #dce4ef;
+ border-radius:12px;
+ background:#fff;
+ cursor:pointer;
+ font-weight:850;
+ transition:.15s;
+}
+
+.paper-answer-option:has(input:checked){
+ border-color:var(--yellow);
+ background:#fff8df;
+}
+
+.paper-answer-option input{
+ width:18px;
+ height:18px;
+ margin:0;
+ accent-color:var(--navy);
+}
+
+.paper-submitted-message{
+ display:none;
+ margin-top:14px;
+ padding:11px 14px;
+ border-radius:10px;
+ background:#eaf8ef;
+ color:#187343;
+ font-size:14px;
+ font-weight:800;
+}
+
+.paper-submitted-message.show{
+ display:block;
+}
+
+@media(max-width:500px){
+ .paper-choice{
+  grid-template-columns:1fr;
+ }
+}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script></head><body><header class="live-header"><b class="live-brand">Mac<span>&</span>Talk · Live Quiz</b><span id="liveQuizName" class="live-quiz-name">Loading quiz…</span><span id="roomPlayerCount" class="room-player-count" aria-label="Players in this room">0</span><span id="pin" class="pin"></span></header><main><div id="notice" class="notice"></div><section class="panel"><h1 id="title">Connecting…</h1><p class="muted" id="status">Connecting to the quiz room.</p><div id="hostControls" hidden><h3>Teacher controls</h3><div id="questionControls" class="row"></div><div class="row" style="margin-top:12px"><button class="btn yellow" id="reveal">Reveal answer</button><span class="muted" style="font-weight:800">Teacher-controlled question flow</span>
 
@@ -505,25 +560,33 @@ const method=selectedMethod.value;
 }
 
 function renderPaperQuestionStep(){
+ const number=paperCorrection.current+1;
+
  $("paperCorrectionTitle").textContent=
   "Correct: "+paperCorrection.studentName;
 
  $("paperCorrectionDescription").textContent=
-  "For each question, select whether the student's paper answer is correct or false.";
+  "Check each answer on the student's paper. Select Correct or False.";
 
  const questionHtml=questions.map((q,index)=>`
   <div class="paper-question">
    <strong>Question ${index+1}: ${esc(q.question_text)}</strong>
+
    <div class="paper-choice">
-    <label>
-     <input type="radio" name="paper_q_${esc(q.id)}"
+    <label class="paper-answer-option">
+     <input
+      type="radio"
+      name="paper_q_${esc(q.id)}"
       value="true">
-     Correct
+     <span>Correct</span>
     </label>
-    <label>
-     <input type="radio" name="paper_q_${esc(q.id)}"
+
+    <label class="paper-answer-option">
+     <input
+      type="radio"
+      name="paper_q_${esc(q.id)}"
       value="false">
-     False
+     <span>False</span>
     </label>
    </div>
   </div>
@@ -531,14 +594,27 @@ function renderPaperQuestionStep(){
 
  $("paperCorrectionContent").innerHTML=`
   <div class="paper-progress">
-   Student ${paperCorrection.current+1} of ${paperCorrection.total}
+   Student ${number} of ${paperCorrection.total}
   </div>
-  <div id="paperQuestions">${questionHtml}</div>
+
+  <div id="paperQuestions">
+   ${questionHtml}
+  </div>
+
   <div id="paperCorrectionError" class="paper-error"></div>
+
+  <div id="paperSubmittedMessage" class="paper-submitted-message">
+   Your answers have been submitted successfully.
+  </div>
+
   <div class="paper-actions">
-   <button class="btn" type="button" data-paper-close>Cancel</button>
-   <button class="btn yellow" type="button" data-paper-save-questions>
-    Save correction
+   <button class="btn" type="button" data-paper-close>
+    Close
+   </button>
+
+   <button class="btn yellow" type="button"
+    data-paper-save-questions>
+    Submit Answers
    </button>
   </div>`;
 }
@@ -547,14 +623,12 @@ async function savePaperQuestionCorrection(){
  const answers=[];
 
  for(const q of questions){
-  const selected=$(
-   "paperCorrectionContent"
-  ).querySelector(
+  const selected=$("paperCorrectionContent").querySelector(
    `input[name="paper_q_${CSS.escape(String(q.id))}"]:checked`
   );
 
   if(!selected){
-   paperError("Please correct every question before continuing.");
+   paperError("Please answer every question before submitting.");
    return;
   }
 
@@ -567,23 +641,53 @@ async function savePaperQuestionCorrection(){
  const button=$("paperCorrectionContent").querySelector(
   "[data-paper-save-questions]"
  );
+
  button.disabled=true;
- button.textContent="Saving…";
+ button.textContent="Submitting…";
 
  try{
-  const{error}=await supabase.rpc("quiz_correct_paper_student",{
-   p_session_id:sid,
-   p_paper_student_id:paperCorrection.studentId,
-   p_student_name:paperCorrection.studentName,
-   p_answers:answers
-  });
+  const{error}=await supabase.rpc(
+   "quiz_correct_paper_student",
+   {
+    p_session_id:sid,
+    p_paper_student_id:paperCorrection.studentId,
+    p_student_name:paperCorrection.studentName,
+    p_answers:answers
+   }
+  );
 
   if(error)throw error;
-  completePaperStudent();
+
+  // Lock the submitted answers.
+  $("paperCorrectionContent")
+   .querySelectorAll("input")
+   .forEach(input=>input.disabled=true);
+
+  // Display confirmation.
+  const message=$("paperSubmittedMessage");
+  message.classList.add("show");
+
+  button.hidden=true;
+
+  const actions=$("paperCorrectionContent")
+   .querySelector(".paper-actions");
+
+  const nextButton=document.createElement("button");
+  nextButton.className="btn yellow";
+  nextButton.type="button";
+  nextButton.textContent=
+   paperCorrection.current+1<paperCorrection.total
+    ?"Continue to next student"
+    :"Finish paper correction";
+
+  nextButton.dataset.paperNext="true";
+
+  actions.appendChild(nextButton);
+
  }catch(error){
   button.disabled=false;
-  button.textContent="Save correction";
-  paperError(error.message||"Could not save the correction.");
+  button.textContent="Submit Answers";
+  paperError(error.message||"Could not submit the answers.");
  }
 }
 
@@ -711,7 +815,10 @@ $("paperCorrectionOverlay").addEventListener("click",async e=>{
   await savePaperQuestionCorrection();
   return;
  }
-
+ if(e.target.closest("[data-paper-next]")){
+  completePaperStudent();
+  return;
+ }
  if(e.target.closest("[data-paper-save-score]")){
   await savePaperFinalScore();
   return;
