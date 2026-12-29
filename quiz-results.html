@@ -275,30 +275,43 @@ function renderResults(ranked){
   </p>`;
 }
 
-async function detectStaff(session){
+async function detectStaff(){
  const{data:{user}}=await sb.auth.getUser();
 
- if(!user)return false;
+ if(!user)return {staff:false,session:null};
 
- const{data:profile,error}=await sb
+ const{data:profile,error:profileError}=await sb
   .from("profiles")
   .select("role,status,is_blocked")
   .eq("id",user.id)
   .maybeSingle();
 
- if(error)throw error;
+ if(profileError)throw profileError;
 
- if(!profile)return false;
+ if(!profile||
+    !["admin","teacher"].includes(profile.role)||
+    profile.status!=="approved"||
+    profile.is_blocked){
+  return {staff:false,session:null};
+ }
+
+ const{data:session,error:sessionError}=await sb
+  .from("quiz_sessions")
+  .select("id,owner_id,pin,status,created_at,results_published,quizzes(title)")
+  .eq("id",sid)
+  .maybeSingle();
+
+ if(sessionError)throw sessionError;
+ if(!session)return {staff:false,session:null};
 
  const allowed=
-  ["admin","teacher"].includes(profile.role)&&
-  profile.status==="approved"&&
-  !profile.is_blocked;
-
- return allowed&&(
   session.owner_id===user.id||
-  profile.role==="admin"
- );
+  profile.role==="admin";
+
+ return {
+  staff:allowed,
+  session:allowed?session:null
+ };
 }
 
 async function publishResults(){
@@ -333,18 +346,21 @@ async function publishResults(){
  }
 }
 
+
 async function load(){
  if(!sid)throw Error("Missing session ID.");
 
- const{data:session,error:sessionError}=await sb
-  .from("quiz_sessions")
-  .select("id,owner_id,pin,status,created_at,results_published,quizzes(title)")
-  .eq("id",sid)
-  .single();
+ // Identify the teacher/admin without requiring students
+ // to have direct access to quiz_sessions.
+ const context=await detectStaff();
 
- if(sessionError)throw sessionError;
+ isStaff=context.staff;
+ const session=context.session;
 
- isStaff=await detectStaff(session);
+ // Students access their results using their participant token.
+ if(!isStaff&&!token){
+  throw Error("No participant session found. Return to the quiz page.");
+ }
 
  const{data:finalData,error:resultsError}=await sb.rpc(
   "quiz_get_final_results",
@@ -356,41 +372,59 @@ async function load(){
 
  if(resultsError)throw resultsError;
 
+ const rows=findResultRows(finalData);
+
  isPublished=findPublished(
   finalData,
-  session.results_published
+  isStaff
+   ? !!session?.results_published
+   : rows.length>0
  );
 
- $("title").textContent=session.quizzes?.title||"Final Results";
-
+ // Hide unpublished results from students.
  if(!isStaff&&!isPublished){
   renderWaiting();
   return;
  }
 
- const rows=findResultRows(finalData);
  const ranked=normalizeResults(rows);
 
- $("meta").textContent=
-  "PIN "+session.pin+
-  " · "+session.status+
-  " · "+ranked.length+" students"+
-  (isPublished?" · Final scores published":" · Teacher preview");
-
  if(isStaff){
+  $("title").textContent=
+   session.quizzes?.title||"Final Results";
+
+  $("meta").textContent=
+   "PIN "+session.pin+
+   " · "+session.status+
+   " · "+ranked.length+" students"+
+   (isPublished?" · Final scores published":" · Teacher preview");
+
   $("resultActions").hidden=false;
 
   if(isPublished){
    $("publishFinalResults").hidden=true;
-   $("publishStatus").textContent="Final results have been published.";
+   $("publishStatus").textContent=
+    "Final results have been published.";
   }else{
-   $("publishFinalResults").hidden=session.status!=="finished";
+   $("publishFinalResults").hidden=
+    session.status!=="finished";
+
    $("publishStatus").textContent=
     session.status==="finished"
      ?"Review all students, then publish the final results."
      :"Finish the quiz before publishing the final results.";
   }
+
  }else{
+  // Students do not query quiz_sessions directly.
+  $("title").textContent=
+   finalData?.quiz_title||
+   finalData?.title||
+   "Final Results";
+
+  $("meta").textContent=
+   "Final scores published · "+ranked.length+" students";
+
   $("resultActions").hidden=true;
  }
 
