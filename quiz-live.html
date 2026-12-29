@@ -820,50 +820,135 @@ async function openQuestion(id){
  const{error}=await supabase.rpc("quiz_open_question",{p_session_id:sid,p_question_id:id});
  if(error)throw error;answerSent=false;await poll()
 }
-async function poll(){if(polling)return;polling=true;try{if(host){const{data:s,error}=await supabase.from("quiz_sessions").select("id,pin,status,current_question_id,answer_revealed,question_started_at,quiz_id,quizzes(title,subject,description,quiz_questions(id,position,question_text,options,correct_option_id,explanation,points,timer_seconds))").eq("id",sid).single();if(error)throw error;$("title").textContent=s.quizzes.title;$("liveQuizName").textContent=s.quizzes.title;$("status").textContent="Exam status: "+s.status;$("pin").textContent="PIN "+s.pin;
- questions=(s.quizzes.quiz_questions||[]).sort((a,b)=>a.position-b.position);
- if(s.status==="lobby"){if($("joinQrPanel").hidden)renderJoinQr(s.pin);}
- else{$("joinQrPanel").hidden=true;}
- questions=(s.quizzes.quiz_questions||[]).sort((a,b)=>a.position-b.position);const{data:ps}=await supabase.from("quiz_players").select("nickname,score").eq("session_id",sid).order("joined_at");latestPlayers=ps||[];$("lobbyPlayerCount").textContent=latestPlayers.length;$("roomPlayerCount").textContent=latestPlayers.length;if(leaderboardVisible)updateLeaderboard();const q=questions.find(x=>x.id===s.current_question_id);render(q,s.answer_revealed,s.question_started_at);
- if(q){
-  const changed=String(activeQuestionId)!==String(q.id);
-  if(changed){resetQuestionPhases();activeQuestionId=q.id;activeQuestionRevealed=!!s.answer_revealed;} else if(s.answer_revealed&&!activeQuestionRevealed){activeQuestionRevealed=true;}
-  else if(!s.answer_revealed&&activeQuestionRevealed){activeQuestionRevealed=false;resetQuestionPhases();}
- }
- if(s.status==="finished"){
- $("finish").disabled=true;
- $("finish").textContent="Exam finished";
- $("status").textContent="Quiz finished · Final results are ready.";
-}
-else{
- if(!token)throw Error("No participant session found. Return to join.html and enter the PIN.");
- const{data,error}=await supabase.rpc("quiz_guest_state",{p_session_id:sid,p_player_token:token});
- if(error)throw error;
- $("title").textContent=data.quiz_title;$("liveQuizName").textContent=data.quiz_title;
- $("pin").textContent="PIN "+data.pin;
- $("status").textContent=data.status==="lobby"?"Waiting for your teacher to start…":"Exam "+data.status;
- $("playerInfo").textContent=data.status==="finished"&&!data.results_published
- ? "Waiting for the announcement of the final scores"
- : data.nickname+(data.score===null?"":" · "+data.score+" points");
- latestPlayers=data.leaderboard||[];$("roomPlayerCount").textContent=latestPlayers.length;
- if(leaderboardVisible)updateLeaderboard();
- answerSent=!!data.my_answer;
- render(data.question,data.answer_revealed,data.question_started_at,data.my_answer);
- if(data.status==="finished"){
- if(data.results_published){
-  location.href="quiz-results.html?session="+encodeURIComponent(sid);
-  return;
- }
 
- $("questionTitle").textContent="Quiz completed";
- $("timer").textContent="";
- $("questionArea").innerHTML=`
-  <div class="waiting-question">
-   Waiting for the announcement of the final scores.
-  </div>`;
-}
+async function poll(){
+ if(polling)return;
+ polling=true;
+
+ try{
+  if(host){
+   const{data:s,error}=await supabase
+    .from("quiz_sessions")
+    .select("id,pin,status,current_question_id,answer_revealed,question_started_at,quiz_id,quizzes(title,subject,description,quiz_questions(id,position,question_text,options,correct_option_id,explanation,points,timer_seconds))")
+    .eq("id",sid)
+    .single();
+
+   if(error)throw error;
+
+   $("title").textContent=s.quizzes.title;
+   $("liveQuizName").textContent=s.quizzes.title;
+   $("status").textContent="Exam status: "+s.status;
+   $("pin").textContent="PIN "+s.pin;
+
+   questions=(s.quizzes.quiz_questions||[])
+    .sort((a,b)=>a.position-b.position);
+
+   if(s.status==="lobby"){
+    if($("joinQrPanel").hidden)renderJoinQr(s.pin);
+   }else{
+    $("joinQrPanel").hidden=true;
+   }
+
+   const{data:ps}=await supabase
+    .from("quiz_players")
+    .select("nickname,score")
+    .eq("session_id",sid)
+    .order("joined_at");
+
+   latestPlayers=ps||[];
+
+   $("lobbyPlayerCount").textContent=latestPlayers.length;
+   $("roomPlayerCount").textContent=latestPlayers.length;
+
+   if(leaderboardVisible)updateLeaderboard();
+
+   const q=questions.find(x=>x.id===s.current_question_id);
+
+   render(q,s.answer_revealed,s.question_started_at);
+
+   if(q){
+    const changed=String(activeQuestionId)!==String(q.id);
+
+    if(changed){
+     resetQuestionPhases();
+     activeQuestionId=q.id;
+     activeQuestionRevealed=!!s.answer_revealed;
+    }else if(s.answer_revealed&&!activeQuestionRevealed){
+     activeQuestionRevealed=true;
+    }else if(!s.answer_revealed&&activeQuestionRevealed){
+     activeQuestionRevealed=false;
+     resetQuestionPhases();
+    }
+   }
+
+   if(s.status==="finished"){
+    $("finish").disabled=true;
+    $("finish").textContent="Exam finished";
+    $("status").textContent="Quiz finished · Final results are ready.";
+   }
+
+  }else{
+   // Student / participant branch
+   if(!token){
+    throw Error("No participant session found. Return to join.html and enter the PIN.");
+   }
+
+   const{data,error}=await supabase.rpc("quiz_guest_state",{
+    p_session_id:sid,
+    p_player_token:token
+   });
+
+   if(error)throw error;
+
+   $("title").textContent=data.quiz_title;
+   $("liveQuizName").textContent=data.quiz_title;
+   $("pin").textContent="PIN "+data.pin;
+
+   $("status").textContent=
+    data.status==="lobby"
+     ?"Waiting for your teacher to start…"
+     :"Exam "+data.status;
+
+   $("playerInfo").textContent=
+    data.status==="finished"&&!data.results_published
+     ?"Waiting for the announcement of the final scores"
+     :data.nickname+(data.score===null?"":" · "+data.score+" points");
+
+   latestPlayers=data.leaderboard||[];
+   $("roomPlayerCount").textContent=latestPlayers.length;
+
+   if(leaderboardVisible)updateLeaderboard();
+
+   answerSent=!!data.my_answer;
+
+   render(
+    data.question,
+    data.answer_revealed,
+    data.question_started_at,
+    data.my_answer
+   );
+
+   if(data.status==="finished"){
+    if(data.results_published){
+     location.href="quiz-results.html?session="+encodeURIComponent(sid);
+     return;
+    }
+
+    $("questionTitle").textContent="Quiz completed";
+    $("timer").textContent="";
+
+    $("questionArea").innerHTML=`
+     <div class="waiting-question">
+      Waiting for the announcement of the final scores.
+     </div>`;
+   }
+  }
+
+ }finally{
+  polling=false;
  }
-}finally{polling=false}}
+}
+
 function questionType(q){
  if(q?.question_type)return String(q.question_type).toLowerCase();
  const m=String(q?.explanation||"").match(/^\[([^\]]+)\]/);
