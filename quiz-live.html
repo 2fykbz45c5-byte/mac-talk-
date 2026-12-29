@@ -222,7 +222,79 @@ main{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto minma
 main>section.panel:nth-of-type(3){grid-column:1!important;grid-row:2!important}
 main>.notice{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index:500;width:min(520px,calc(100vw - 28px));box-shadow:0 8px 28px #10243e20}
 @media(max-width:600px){.room-player-count{font-size:14px;padding:6px 9px}.live-header{gap:7px}}
-</style><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script></head><body><header class="live-header"><b class="live-brand">Mac<span>&</span>Talk · Live Quiz</b><span id="liveQuizName" class="live-quiz-name">Loading quiz…</span><span id="roomPlayerCount" class="room-player-count" aria-label="Players in this room">0</span><span id="pin" class="pin"></span></header><main><div id="notice" class="notice"></div><section class="panel"><h1 id="title">Connecting…</h1><p class="muted" id="status">Connecting to the quiz room.</p><div id="hostControls" hidden><h3>Teacher controls</h3><div id="questionControls" class="row"></div><div class="row" style="margin-top:12px"><button class="btn yellow" id="reveal">Reveal answer</button><span class="muted" style="font-weight:800">Teacher-controlled question flow</span><button class="btn" id="finish">Finish exam</button><a class="btn" id="results" href="#">Results</a></div></div><p id="playerInfo" class="muted"></p></section><section class="panel lobby-fullscreen" id="joinQrPanel" hidden><div class="lobby-content"><div class="lobby-copy"><p class="lobby-heading">Join the live quiz</p><p class="lobby-subtitle">Scan the Join QR code to enter the quiz. Scan the Wi-Fi QR code to connect to the classroom network.</p><div class="lobby-count"><strong id="lobbyPlayerCount">0</strong> players joined</div><button class="btn yellow lobby-start" id="startQuiz" type="button">Start quiz</button><p class="lobby-link">Student link: <a id="joinUrl" href="#" target="_blank" rel="noopener"></a></p><button class="btn" id="copyJoinLink" type="button" style="margin-top:8px">Copy student link</button></div><div class="lobby-card"><h2>JOIN QR CODE</h2><div class="qr-surface" id="joinQr"></div><div class="lobby-pin" id="joinPin">------</div><b>Enter this PIN if needed</b></div><div class="lobby-card" id="wifiQrCard" hidden><h2>WI-FI QR CODE</h2><div class="qr-surface" id="wifiQr"></div><div class="wifi-network-label" id="wifiNetworkLabel"></div><b>Scan to connect to Wi-Fi</b></div></div></section><section class="panel"><div class="row" style="justify-content:space-between"><h2 id="questionTitle">Waiting room</h2><span class="timer" id="timer"></span></div><div id="questionArea" class="muted">Waiting for your teacher…</div></section></main>
+
+
+/* Paper student correction */
+.paper-correction-overlay{
+ position:fixed;
+ inset:0;
+ z-index:12000;
+ background:#0b1d33ed;
+ display:none;
+ align-items:center;
+ justify-content:center;
+ padding:18px;
+}
+.paper-correction-overlay.show{display:flex}
+.paper-correction-card{
+ width:min(850px,100%);
+ max-height:92dvh;
+ overflow:auto;
+ background:#fff;
+ color:var(--navy);
+ border-radius:20px;
+ padding:clamp(18px,3vw,32px);
+ box-shadow:0 25px 80px #0005;
+}
+.paper-correction-card h2{margin:0 0 8px;font-size:26px}
+.paper-correction-card .paper-muted{color:var(--muted);line-height:1.5}
+.paper-field{display:grid;gap:7px;margin:17px 0}
+.paper-field label{font-weight:850}
+.paper-field input,.paper-field select{
+ width:100%;
+ padding:13px;
+ border:1px solid #dce4ef;
+ border-radius:10px;
+ font:inherit;
+ color:var(--navy);
+ background:#fff;
+}
+.paper-question{
+ padding:13px;
+ border:1px solid var(--line);
+ border-radius:12px;
+ margin:10px 0;
+ background:#f8faff;
+}
+.paper-question strong{display:block;margin-bottom:10px}
+.paper-choice{display:flex;gap:18px;flex-wrap:wrap}
+.paper-choice label{display:flex;align-items:center;gap:6px;font-weight:700}
+.paper-progress{
+ background:#edf2f8;
+ border-radius:9px;
+ padding:10px 13px;
+ font-weight:850;
+ margin:14px 0;
+}
+.paper-actions{
+ display:flex;
+ gap:9px;
+ flex-wrap:wrap;
+ justify-content:flex-end;
+ margin-top:20px;
+}
+.paper-error{color:#b42318;font-weight:750;margin-top:10px}
+.paper-success{color:#187343;font-weight:750;margin-top:10px}
+
+
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script></head><body><header class="live-header"><b class="live-brand">Mac<span>&</span>Talk · Live Quiz</b><span id="liveQuizName" class="live-quiz-name">Loading quiz…</span><span id="roomPlayerCount" class="room-player-count" aria-label="Players in this room">0</span><span id="pin" class="pin"></span></header><main><div id="notice" class="notice"></div><section class="panel"><h1 id="title">Connecting…</h1><p class="muted" id="status">Connecting to the quiz room.</p><div id="hostControls" hidden><h3>Teacher controls</h3><div id="questionControls" class="row"></div><div class="row" style="margin-top:12px"><button class="btn yellow" id="reveal">Reveal answer</button><span class="muted" style="font-weight:800">Teacher-controlled question flow</span>
+
+  <button class="btn" id="finish">Finish exam</button>
+  <button class="btn yellow" id="correctPaper" type="button" hidden>Correct Paper Students</button>
+  <a class="btn" id="results" href="#">Results</a>
+
+</div></div><p id="playerInfo" class="muted"></p></section><section class="panel lobby-fullscreen" id="joinQrPanel" hidden><div class="lobby-content"><div class="lobby-copy"><p class="lobby-heading">Join the live quiz</p><p class="lobby-subtitle">Scan the Join QR code to enter the quiz. Scan the Wi-Fi QR code to connect to the classroom network.</p><div class="lobby-count"><strong id="lobbyPlayerCount">0</strong> players joined</div><button class="btn yellow lobby-start" id="startQuiz" type="button">Start quiz</button><p class="lobby-link">Student link: <a id="joinUrl" href="#" target="_blank" rel="noopener"></a></p><button class="btn" id="copyJoinLink" type="button" style="margin-top:8px">Copy student link</button></div><div class="lobby-card"><h2>JOIN QR CODE</h2><div class="qr-surface" id="joinQr"></div><div class="lobby-pin" id="joinPin">------</div><b>Enter this PIN if needed</b></div><div class="lobby-card" id="wifiQrCard" hidden><h2>WI-FI QR CODE</h2><div class="qr-surface" id="wifiQr"></div><div class="wifi-network-label" id="wifiNetworkLabel"></div><b>Scan to connect to Wi-Fi</b></div></div></section><section class="panel"><div class="row" style="justify-content:space-between"><h2 id="questionTitle">Waiting room</h2><span class="timer" id="timer"></span></div><div id="questionArea" class="muted">Waiting for your teacher…</div></section></main>
 <div id="quizBriefingOverlay" class="quiz-briefing-overlay" aria-live="polite" hidden>
   <div class="quiz-briefing-card">
     <div class="quiz-briefing-brand">Mac<span>&amp;</span>Talk · LIVE QUIZ</div>
@@ -238,6 +310,18 @@ main>.notice{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index
   </div>
 </div>
 <div id="leaderboardOverlay" class="leaderboard-overlay" aria-live="polite"><div class="leaderboard-card"><div class="leaderboard-kicker">Live quiz · Rankings</div><div class="leaderboard-title">New classement</div><div id="leaderboardList" class="leaderboard-list"></div><div id="leaderboardCountdown" class="leaderboard-countdown">Next question shortly…</div></div></div>
+
+
+<div id="paperCorrectionOverlay" class="paper-correction-overlay">
+ <div class="paper-correction-card">
+  <h2 id="paperCorrectionTitle">Correct Paper Students</h2>
+  <p class="paper-muted" id="paperCorrectionDescription">
+   Register and correct the students who completed the paper quiz.
+  </p>
+  <div id="paperCorrectionContent"></div>
+ </div>
+</div>
+
 <script type="module">
 import{createClient}from"https://esm.sh/@supabase/supabase-js@2";
 const supabase=createClient("https://gprdmwjqgyrvqrgjkycc.supabase.co","sb_publishable_uBlQa2v-VS9OYVRk3FEE4A_CwmVPVH4",{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
@@ -245,6 +329,343 @@ const $=id=>document.getElementById(id),p=new URLSearchParams(location.search),s
 let activeQuestionId=null,activeQuestionRevealed=false,questionClock=null,leaderboardActionTimer=null;
 let revealRequestedFor="",leaderboardVisible=false,latestPlayers=[];
 let noticeTimer=null,noticeHideTimer=null;
+
+let paperCorrection={
+ total:0,
+ current:0,
+ studentId:null,
+ studentName:"",
+ method:""
+};
+
+function closePaperCorrection(){
+ $("paperCorrectionOverlay").classList.remove("show");
+}
+
+function showPaperCorrection(){
+ $("paperCorrectionOverlay").classList.add("show");
+ paperCorrection={
+  total:0,
+  current:0,
+  studentId:null,
+  studentName:"",
+  method:""
+ };
+ renderPaperCountStep();
+}
+
+function paperError(message){
+ const el=$("paperCorrectionError");
+ if(el)el.textContent=message;
+}
+
+function renderPaperCountStep(){
+ $("paperCorrectionTitle").textContent="Correct Paper Students";
+ $("paperCorrectionDescription").textContent=
+  "First, enter the total number of students who completed the paper quiz.";
+
+ $("paperCorrectionContent").innerHTML=`
+  <div class="paper-field">
+   <label for="paperStudentCount">Number of paper students</label>
+   <input id="paperStudentCount" type="number" min="1" max="500"
+    step="1" placeholder="Example: 12">
+  </div>
+  <div id="paperCorrectionError" class="paper-error"></div>
+  <div class="paper-actions">
+   <button class="btn" type="button" data-paper-close>Cancel</button>
+   <button class="btn yellow" type="button" data-paper-start>Continue</button>
+  </div>`;
+}
+
+function renderPaperStudentStep(){
+ const number=paperCorrection.current+1;
+
+ $("paperCorrectionTitle").textContent=
+  "Paper Student "+number;
+
+ $("paperCorrectionDescription").textContent=
+  "Enter this student's name and choose how you want to correct the paper.";
+
+ $("paperCorrectionContent").innerHTML=`
+  <div class="paper-progress">
+   Student ${number} of ${paperCorrection.total}
+  </div>
+  <div class="paper-field">
+   <label for="paperStudentName">Student name</label>
+   <input id="paperStudentName" type="text"
+    maxlength="120" placeholder="Enter student name">
+  </div>
+  <div class="paper-field">
+   <label for="paperCorrectionMethod">Correction method</label>
+   <select id="paperCorrectionMethod">
+    <option value="question_by_question">Correct question by question</option>
+    <option value="final_score">Enter final score directly</option>
+   </select>
+  </div>
+  <div id="paperCorrectionError" class="paper-error"></div>
+  <div class="paper-actions">
+   <button class="btn" type="button" data-paper-close>Cancel</button>
+   <button class="btn yellow" type="button" data-paper-create>
+    Continue to correction
+   </button>
+  </div>`;
+}
+
+async function createPaperStudent(){
+ const name=$("paperStudentName").value.trim();
+ const method=$("paperCorrectionMethod").value;
+
+ if(!name){
+  paperError("Enter the student's name.");
+  return;
+ }
+
+ const button=$("paperCorrectionContent").querySelector("[data-paper-create]");
+ button.disabled=true;
+ button.textContent="Saving…";
+
+ try{
+  const{data,error}=await supabase.rpc("quiz_add_paper_student",{
+   p_session_id:sid,
+   p_student_name:name
+  });
+  if(error)throw error;
+
+  paperCorrection.studentId=data.paper_student_id;
+  paperCorrection.studentName=name;
+  paperCorrection.method=method;
+
+  if(method==="question_by_question"){
+   renderPaperQuestionStep();
+  }else{
+   renderPaperFinalScoreStep();
+  }
+ }catch(error){
+  button.disabled=false;
+  button.textContent="Continue to correction";
+  paperError(error.message||"Could not add this student.");
+ }
+}
+
+function renderPaperQuestionStep(){
+ $("paperCorrectionTitle").textContent=
+  "Correct: "+paperCorrection.studentName;
+
+ $("paperCorrectionDescription").textContent=
+  "For each question, select whether the student's paper answer is correct or false.";
+
+ const questionHtml=questions.map((q,index)=>`
+  <div class="paper-question">
+   <strong>Question ${index+1}: ${esc(q.question_text)}</strong>
+   <div class="paper-choice">
+    <label>
+     <input type="radio" name="paper_q_${esc(q.id)}"
+      value="true">
+     Correct
+    </label>
+    <label>
+     <input type="radio" name="paper_q_${esc(q.id)}"
+      value="false">
+     False
+    </label>
+   </div>
+  </div>
+ `).join("");
+
+ $("paperCorrectionContent").innerHTML=`
+  <div class="paper-progress">
+   Student ${paperCorrection.current+1} of ${paperCorrection.total}
+  </div>
+  <div id="paperQuestions">${questionHtml}</div>
+  <div id="paperCorrectionError" class="paper-error"></div>
+  <div class="paper-actions">
+   <button class="btn" type="button" data-paper-close>Cancel</button>
+   <button class="btn yellow" type="button" data-paper-save-questions>
+    Save correction
+   </button>
+  </div>`;
+}
+
+async function savePaperQuestionCorrection(){
+ const answers=[];
+
+ for(const q of questions){
+  const selected=$(
+   "paperCorrectionContent"
+  ).querySelector(
+   `input[name="paper_q_${CSS.escape(String(q.id))}"]:checked`
+  );
+
+  if(!selected){
+   paperError("Please correct every question before continuing.");
+   return;
+  }
+
+  answers.push({
+   question_id:q.id,
+   is_correct:selected.value==="true"
+  });
+ }
+
+ const button=$("paperCorrectionContent").querySelector(
+  "[data-paper-save-questions]"
+ );
+ button.disabled=true;
+ button.textContent="Saving…";
+
+ try{
+  const{error}=await supabase.rpc("quiz_correct_paper_student",{
+   p_session_id:sid,
+   p_paper_student_id:paperCorrection.studentId,
+   p_student_name:paperCorrection.studentName,
+   p_answers:answers
+  });
+
+  if(error)throw error;
+  completePaperStudent();
+ }catch(error){
+  button.disabled=false;
+  button.textContent="Save correction";
+  paperError(error.message||"Could not save the correction.");
+ }
+}
+
+function renderPaperFinalScoreStep(){
+ const maximum=questions.reduce(
+  (sum,q)=>sum+(Number(q.points)||0),0
+ );
+
+ $("paperCorrectionTitle").textContent=
+  "Enter final score: "+paperCorrection.studentName;
+
+ $("paperCorrectionDescription").textContent=
+  "Enter the final score written on this student's paper.";
+
+ $("paperCorrectionContent").innerHTML=`
+  <div class="paper-progress">
+   Student ${paperCorrection.current+1} of ${paperCorrection.total}
+  </div>
+  <div class="paper-field">
+   <label for="paperFinalScore">Final score (maximum ${maximum})</label>
+   <input id="paperFinalScore" type="number" min="0"
+    max="${maximum}" step="1" placeholder="Enter final score">
+  </div>
+  <div id="paperCorrectionError" class="paper-error"></div>
+  <div class="paper-actions">
+   <button class="btn" type="button" data-paper-close>Cancel</button>
+   <button class="btn yellow" type="button" data-paper-save-score>
+    Save score
+   </button>
+  </div>`;
+}
+
+async function savePaperFinalScore(){
+ const score=Number($("paperFinalScore").value);
+
+ if($("paperFinalScore").value.trim()===""||
+    !Number.isInteger(score)){
+  paperError("Enter a valid whole-number score.");
+  return;
+ }
+
+ const button=$("paperCorrectionContent").querySelector(
+  "[data-paper-save-score]"
+ );
+ button.disabled=true;
+ button.textContent="Saving…";
+
+ try{
+  const{error}=await supabase.rpc("quiz_set_paper_final_score",{
+   p_session_id:sid,
+   p_paper_student_id:paperCorrection.studentId,
+   p_student_name:paperCorrection.studentName,
+   p_score:score
+  });
+
+  if(error)throw error;
+  completePaperStudent();
+ }catch(error){
+  button.disabled=false;
+  button.textContent="Save score";
+  paperError(error.message||"Could not save the score.");
+ }
+}
+
+function completePaperStudent(){
+ paperCorrection.current++;
+
+ if(paperCorrection.current<paperCorrection.total){
+  renderPaperStudentStep();
+  return;
+ }
+
+ $("paperCorrectionTitle").textContent="Paper correction completed";
+ $("paperCorrectionDescription").textContent=
+  "All "+paperCorrection.total+" paper students have been registered and corrected.";
+
+ $("paperCorrectionContent").innerHTML=`
+  <div class="paper-success">
+   All paper student scores have been saved successfully.
+  </div>
+  <p class="paper-muted">
+   You can now open Results to review the combined ranking
+   and publish the final scores.
+  </p>
+  <div class="paper-actions">
+   <button class="btn yellow" type="button" data-paper-results>
+    Open results
+   </button>
+   <button class="btn" type="button" data-paper-close>Close</button>
+  </div>`;
+}
+
+$("correctPaper").addEventListener("click",showPaperCorrection);
+
+$("paperCorrectionOverlay").addEventListener("click",async e=>{
+ if(e.target=== $("paperCorrectionOverlay")){
+  closePaperCorrection();
+  return;
+ }
+
+ if(e.target.closest("[data-paper-close]")){
+  closePaperCorrection();
+  return;
+ }
+
+ if(e.target.closest("[data-paper-start]")){
+  const count=Number($("paperStudentCount").value);
+
+  if(!Number.isInteger(count)||count<1||count>500){
+   paperError("Enter a number between 1 and 500.");
+   return;
+  }
+
+  paperCorrection.total=count;
+  paperCorrection.current=0;
+  renderPaperStudentStep();
+  return;
+ }
+
+ if(e.target.closest("[data-paper-create]")){
+  await createPaperStudent();
+  return;
+ }
+
+ if(e.target.closest("[data-paper-save-questions]")){
+  await savePaperQuestionCorrection();
+  return;
+ }
+
+ if(e.target.closest("[data-paper-save-score]")){
+  await savePaperFinalScore();
+  return;
+ }
+
+ if(e.target.closest("[data-paper-results]")){
+  location.href="quiz-results.html?session="+encodeURIComponent(sid);
+ }
+});
+
 function notice(t){if(noticeTimer)clearTimeout(noticeTimer);if(noticeHideTimer)clearTimeout(noticeHideTimer);$("notice").textContent=t;$("notice").classList.add("show")}
 function delayedSubmissionNotice(t){
  if(noticeTimer)clearTimeout(noticeTimer);
@@ -328,12 +749,28 @@ function renderCorrectionActions(q){
  <button type="button" class="btn correction-action" data-flow="next">${isLast?"View results":"Next question"}</button>
  <button type="button" class="btn yellow correction-action" data-flow="both">Both</button>`;
 }
+
 async function finishQuiz(){
  if(!host)return;
- const {error}=await supabase.rpc("quiz_finish_session",{p_session_id:sid});
- if(error){notice("Could not finish quiz: "+error.message);return;}
- location.href="quiz-results.html?session="+encodeURIComponent(sid);
+
+ const button=$("finish");
+ button.disabled=true;
+
+ const{error}=await supabase.rpc("quiz_finish_session",{
+  p_session_id:sid
+ });
+
+ button.disabled=false;
+
+ if(error){
+  notice("Could not finish quiz: "+error.message);
+  return;
+ }
+
+ notice("Quiz finished. You can now correct the paper students.");
+ await poll();
 }
+
 async function advanceToNextQuestion(){
  const index=questions.findIndex(item=>String(item.id)===String(activeQuestionId));
  const next=questions[index+1];
@@ -358,7 +795,12 @@ async function poll(){if(polling)return;polling=true;try{if(host){const{data:s,e
   if(changed){resetQuestionPhases();activeQuestionId=q.id;activeQuestionRevealed=!!s.answer_revealed;} else if(s.answer_revealed&&!activeQuestionRevealed){activeQuestionRevealed=true;}
   else if(!s.answer_revealed&&activeQuestionRevealed){activeQuestionRevealed=false;resetQuestionPhases();}
  }
- if(s.status==="finished")location.href="quiz-results.html?session="+sid;}
+ if(s.status==="finished"){
+ $("correctPaper").hidden=false;
+ $("finish").disabled=true;
+ $("finish").textContent="Exam finished";
+ $("status").textContent="Quiz finished · Correct paper students or review results.";
+}}
 else{
  if(!token)throw Error("No participant session found. Return to join.html and enter the PIN.");
  const{data,error}=await supabase.rpc("quiz_guest_state",{p_session_id:sid,p_player_token:token});
@@ -366,12 +808,26 @@ else{
  $("title").textContent=data.quiz_title;$("liveQuizName").textContent=data.quiz_title;
  $("pin").textContent="PIN "+data.pin;
  $("status").textContent=data.status==="lobby"?"Waiting for your teacher to start…":"Exam "+data.status;
- $("playerInfo").textContent=data.nickname+" · "+data.score+" points";
+ $("playerInfo").textContent=data.status==="finished"&&!data.results_published
+ ? "Waiting for the announcement of the final scores"
+ : data.nickname+(data.score===null?"":" · "+data.score+" points");
  latestPlayers=data.leaderboard||[];$("roomPlayerCount").textContent=latestPlayers.length;
  if(leaderboardVisible)updateLeaderboard();
  answerSent=!!data.my_answer;
  render(data.question,data.answer_revealed,data.question_started_at,data.my_answer);
- if(data.status==="finished")location.href="quiz-results.html?session="+encodeURIComponent(sid);
+ if(data.status==="finished"){
+ if(data.results_published){
+  location.href="quiz-results.html?session="+encodeURIComponent(sid);
+  return;
+ }
+
+ $("questionTitle").textContent="Quiz completed";
+ $("timer").textContent="";
+ $("questionArea").innerHTML=`
+  <div class="waiting-question">
+   Waiting for the announcement of the final scores.
+  </div>`;
+}
  }
 }finally{polling=false}}
 function questionType(q){
@@ -528,7 +984,7 @@ $("questionArea").addEventListener("click",e=>{
  if(answer&&!host)submitAnswer(answer.dataset.qid,answer.dataset.answer);
 });
 $("reveal").onclick=async()=>{const{error}=await supabase.rpc("quiz_reveal_answer",{p_session_id:sid});if(error)notice(error.message);else poll()};
-$("finish").onclick=async()=>{const{error}=await supabase.rpc("quiz_finish_session",{p_session_id:sid});if(error)notice(error.message);else location.href="quiz-results.html?session="+sid};
+$("finish").onclick=finishQuiz;
 async function detectTeacherAccess(){
  const{data:{user}}=await supabase.auth.getUser();
  if(!user)return false;
