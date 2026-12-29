@@ -389,35 +389,92 @@ async function fetchQuizForExport(id){
  if(qError)throw qError;
  return {quiz,questions:questions||[]};
 }
+function splitQuizQuestionsForPages(questions, pageCount){
+  const pages=Array.from({length:pageCount},()=>[]);
+  const weights=questions.map(q=>Math.max(1,String(q.question_text||"").length+
+    quizOptionList(q.options).reduce((n,o)=>n+String(o.text||"").length+String(o.match_text||"").length,0)+
+    (quizOptionList(q.options).length?45:100)));
+  const total=weights.reduce((a,b)=>a+b,0);
+  let page=0,used=0;
+  const target=total/pageCount;
+  questions.forEach((q,i)=>{
+    if(page<pageCount-1 && used>0 && used+weights[i]>target*(page+1)){
+      page++;
+    }
+    pages[page].push(q);
+    used+=weights[i];
+  });
+  return pages;
+}
 function openQuizPrintDocument(quiz,questions,mode,count=1){
- const compact=mode==="student";
- const title=printEscape(quiz.title||"Quiz");
- const questionHtml=questions.map((q,i)=>quizQuestionMarkup(q,i,compact)).join("");
- const copies=compact?Array.from({length:count},(_,i)=>`<article class="student-copy ${i?"new-copy":""}"><div class="student-top"><div class="student-name">Student name: <span></span></div><div class="copy-number">Copy ${i+1}</div></div><header class="quiz-title"><div class="brand">MAC&amp;TALK · QUIZ CENTER</div><h1>${title}</h1><p>${printEscape(quiz.subject||"")}</p></header>${questionHtml}</article>`).join(""):`<article class="full-quiz"><header class="quiz-title"><div class="brand">MAC&amp;TALK · QUIZ CENTER</div><h1>${title}</h1><p>${printEscape(quiz.subject||"")}</p><div class="description">${printEscape(quiz.description||"")}</div></header>${questionHtml}</article>`;
- const w=window.open("","_blank");
- if(!w){notice("Allow pop-ups for Mac&Talk to print the PDF.","error");return}
- w.document.open();w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title} - ${compact?"Student Worksheets":"Quiz"}</title><style>
- @page{size:A4;margin:${compact?"10mm":"17mm"}}
- *{box-sizing:border-box}body{margin:0;color:#17283d;font: ${compact?"10.5pt":"12pt"} Arial,sans-serif}
- .quiz-title{text-align:center;border-bottom:2px solid #10243e;padding:0 0 ${compact?"7mm":"12mm"};margin-bottom:${compact?"5mm":"10mm"}}
- .brand{font-size:9pt;letter-spacing:1.5px;font-weight:bold;color:#3867a0}
- h1{font-size:${compact?"19pt":"25pt"};margin:7px 0;color:#10243e}
- .quiz-title p{margin:4px 0;color:#52647a}.description{margin-top:10px;line-height:1.5}
- .question{padding:${compact?"3mm 0":"6mm 0"};border-bottom:1px solid #dce3eb;break-inside:avoid}
- .question-heading{display:flex;gap:8px;align-items:flex-start;font-weight:700;line-height:1.45}
- .q-number{color:#1d5b9b;flex:0 0 auto}.points{margin-left:auto;white-space:nowrap;color:#66758a;font-size:9pt;font-weight:normal}
- .choices{display:grid;grid-template-columns:${compact?"repeat(2,minmax(0,1fr))":"repeat(2,minmax(0,1fr))"};gap:${compact?"2mm 5mm":"4mm 8mm"};margin:${compact?"2mm 0 0 6mm":"4mm 0 0 9mm"}}
- .choice{line-height:1.35;overflow-wrap:anywhere}.choice b{color:#1d5b9b}
- .answer-lines{margin:3mm 0 0 6mm}.answer-lines div{height:${compact?"7mm":"11mm"};border-bottom:1px solid #b9c5d2}
- .matching{margin:3mm 0 0 6mm}.match-row{display:grid;grid-template-columns:1fr 15mm 1fr;gap:3mm;align-items:center;margin:2mm 0}.match-line{border-bottom:1px solid #7f8da0;height:5mm}
- .student-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:5mm;font-weight:bold}
- .student-name span{display:inline-block;width:65mm;border-bottom:1px solid #333;height:5mm}
- .copy-number{font-size:8pt;color:#66758a}
- .student-copy.new-copy{break-before:page;page-break-before:always}
- @media screen{body{background:#e9edf3;padding:12mm}.student-copy,.full-quiz{background:white;max-width:210mm;margin:0 auto 10mm;padding:10mm;box-shadow:0 2px 14px #0002}}
- @media print{.student-copy,.full-quiz{box-shadow:none}}
- </style></head><body>${copies}<script>window.onload=()=>setTimeout(()=>window.print(),350);<\\/script></body></html>`);
- w.document.close();
+  const compact=mode==="student";
+  const title=printEscape(quiz.title||"Quiz");
+  const pageChunks=splitQuizQuestionsForPages(questions,compact?2:4);
+  const renderQuestions=items=>items.map((q,i)=>quizQuestionMarkup(q,questions.indexOf(q),compact)).join("");
+  let pages="";
+  if(!compact){
+    pages=pageChunks.map((items,i)=>`<section class="full-page"><header class="quiz-title"><div class="brand">MAC&amp;TALK · QUIZ CENTER</div><h1>${title}</h1><p>${printEscape(quiz.subject||"")}</p>${i===0?`<div class="description">${printEscape(quiz.description||"")}</div>`:""}<div class="page-label">Page ${i+1} of 4</div></header>${renderQuestions(items)}</section>`).join("");
+  }else{
+    const sides=pageChunks.map((items,i)=>`<section class="student-half"><div class="student-top"><div class="student-name">Student name: <span></span></div><div class="copy-number">Copy {COPY}</div></div><header class="student-title"><div class="brand">MAC&amp;TALK · QUIZ CENTER</div><h2>${title}</h2><p>${printEscape(quiz.subject||"")}</p></header>${renderQuestions(items)}<div class="side-label">${i===0?"FRONT":"BACK"}</div></section>`);
+    const sheetPages=[];
+    for(let first=0;first<count;first+=2){
+      const top=first+1,bottom=first+2;
+      const makeHalf=(student,sideIndex)=>{
+        if(student>count)return `<section class="student-half empty-half"></section>`;
+        return sides[sideIndex].replaceAll("{COPY}",String(student));
+      };
+      // Each physical sheet pair: front page, then its matching back page.
+      sheetPages.push(`<section class="duplex-page">${makeHalf(top,0)}${makeHalf(bottom,0)}<div class="cut-guide"></div></section>`);
+      sheetPages.push(`<section class="duplex-page">${makeHalf(top,1)}${makeHalf(bottom,1)}<div class="cut-guide"></div></section>`);
+    }
+    pages=sheetPages.join("");
+  }
+  const w=window.open("","_blank");
+  if(!w){notice("Allow pop-ups for Mac&Talk to print the PDF.","error");return}
+  w.document.open();w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title} - ${compact?"Student Worksheets":"Quiz"}</title><style>
+  @page{size:A4 portrait;margin:${compact?"0":"12mm"}}
+  *{box-sizing:border-box}html,body{margin:0;padding:0;color:#17283d;font-family:Arial,sans-serif}
+  body{font-size:${compact?"8pt":"11pt"}}
+  .brand{font-size:7pt;letter-spacing:1.1px;font-weight:bold;color:#2677e8}
+  h1{font-size:22pt;margin:5px 0;color:#10243e}h2{font-size:12pt;margin:2mm 0;color:#10243e}
+  .quiz-title{text-align:center;border-bottom:2px solid #10243e;padding:0 0 5mm;margin-bottom:5mm;position:relative}
+  .quiz-title p,.student-title p{margin:2px 0;color:#52647a}
+  .description{margin-top:5px;line-height:1.35}
+  .page-label{position:absolute;right:0;bottom:2mm;color:#718096;font-size:8pt}
+  .full-page{height:273mm;overflow:hidden;break-after:page;page-break-after:always;padding:0}
+  .full-page:last-child{break-after:auto;page-break-after:auto}
+  .question{padding:4mm 0;border-bottom:1px solid #dce3eb;break-inside:avoid;page-break-inside:avoid}
+  .question-heading{display:flex;gap:7px;align-items:flex-start;font-weight:700;line-height:1.4}
+  .q-number{color:#2677e8;flex:0 0 auto}.points{margin-left:auto;white-space:nowrap;color:#66758a;font-size:8pt;font-weight:normal}
+  .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3mm 6mm;margin:3mm 0 0 7mm}
+  .choice{line-height:1.3;overflow-wrap:anywhere}.choice b{color:#2677e8}
+  .answer-lines{margin:2mm 0 0 7mm}.answer-lines div{height:9mm;border-bottom:1px solid #b9c5d2}
+  .matching{margin:2mm 0 0 7mm}.match-row{display:grid;grid-template-columns:1fr 12mm 1fr;gap:2mm;align-items:center;margin:1.5mm 0}.match-line{border-bottom:1px solid #7f8da0;height:4mm}
+  .duplex-page{height:297mm;width:210mm;position:relative;display:flex;flex-direction:column;break-after:page;page-break-after:always;overflow:hidden}
+  .duplex-page:last-child{break-after:auto;page-break-after:auto}
+  .student-half{height:148.5mm;width:210mm;flex:0 0 148.5mm;position:relative;overflow:hidden;padding:5mm 7mm 6mm;font-size:7.6pt}
+  .student-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:2mm;font-weight:bold}
+  .student-name span{display:inline-block;width:48mm;border-bottom:1px solid #333;height:4mm}
+  .copy-number{font-size:7pt;color:#66758a}
+  .student-title{text-align:center;border-bottom:1.5px solid #10243e;padding-bottom:2mm;margin-bottom:2mm}
+  .student-title h2{font-size:11pt;margin:1mm 0}
+  .student-title p{font-size:7pt}
+  .student-half .question{padding:1.5mm 0;border-bottom:1px solid #e1e6ed}
+  .student-half .question-heading{font-size:7.4pt;line-height:1.2;gap:4px}
+  .student-half .points{font-size:6.5pt}
+  .student-half .choices{gap:1mm 3mm;margin:1mm 0 0 4mm;font-size:7pt}
+  .student-half .choice{line-height:1.15}
+  .student-half .answer-lines{margin:1mm 0 0 4mm}
+  .student-half .answer-lines div{height:4mm}
+  .student-half .matching{margin:1mm 0 0 4mm}
+  .student-half .match-row{margin:1mm 0;gap:2mm}
+  .side-label{position:absolute;right:7mm;bottom:2mm;color:#91a0b2;font-size:5.5pt;letter-spacing:1px}
+  .cut-guide{position:absolute;left:5mm;right:5mm;top:148.5mm;border-top:1px dashed #8b98a8;z-index:2}
+  .empty-half{background:#fff}
+  @media screen{body{background:#e9edf3;padding:10mm}.full-page,.duplex-page{background:white;margin:0 auto 8mm;box-shadow:0 2px 14px #0002}.full-page{width:186mm;padding:0}.duplex-page{width:210mm}}
+  @media print{.full-page,.duplex-page{box-shadow:none;margin:0}}
+  </style></head><body>${pages}<script>window.onload=()=>setTimeout(()=>{const tooTall=[...document.querySelectorAll(".full-page,.student-half:not(.empty-half)")].some(el=>el.scrollHeight>el.clientHeight+3);if(tooTall){alert("Some quiz content does not fit in the required print layout. Nothing has been printed. Please shorten the quiz content or use a larger format.");return;}window.print();},400);<\\/script></body></html>`);
+  w.document.close();
 }
 async function exportTeacherQuiz(id,mode,count=1){
  try{
@@ -1354,16 +1411,16 @@ init();
   <p id="quizExportQuizName"></p>
   <button type="button" class="quiz-export-choice" id="printAllQuizBtn">
    <strong>Print All Quiz</strong>
-   <small>Complete quiz in a spacious, clear A4 layout with comfortable spacing and readable question sections.</small>
+   <small>Exactly 4 A4 pages overall, with a spacious, clear layout and readable question sections.</small>
   </button>
   <button type="button" class="quiz-export-choice" id="studentWorksheetsBtn">
    <strong>Generate Student Worksheets</strong>
-   <small>One compact PDF print document containing an individual copy for each student, designed to use no more than 2–3 pages per copy where content length allows.</small>
+   <small>Two students per A4 sheet, each receiving one half-page worksheet printed front and back. The front and back stay aligned for duplex printing.</small>
   </button>
   <div class="quiz-export-count" id="quizExportCount" hidden>
    <label for="quizExportStudentCount">Number of students</label>
    <input id="quizExportStudentCount" type="number" min="1" max="300" step="1" value="20">
-   <p>Each copy includes a student name line and all quiz questions, without the answer key.</p>
+   <p>Each student gets a name line and all quiz questions split across the front and back of their half-sheet. Two students share each A4 sheet.</p>
    <button type="button" class="btn btn-primary" id="generateStudentWorksheetsBtn">Generate worksheets</button>
   </div>
   <div class="quiz-export-footer"><button type="button" class="btn btn-light" id="cancelQuizExport">Cancel</button></div>
