@@ -1243,12 +1243,37 @@ function render(q,revealed,started,myAnswer=null){
  }
 
  if(!q){
-  $("questionTitle").textContent="Waiting for the first question";
-  $("questionArea").innerHTML=
-   '<div class="waiting-question">The question will appear here automatically when your teacher starts the quiz.</div>';
-  $("timer").textContent="";
-  return;
+ $("questionTitle").textContent="Waiting for your teacher";
+
+ if(!host){
+  $("questionArea").innerHTML=`
+   <div class="waiting-question">
+    <strong>Waiting for your teacher to start the quiz…</strong>
+
+    <p style="margin-top:18px;color:var(--navy);font-size:17px">
+     📢 Don't forget to submit your answer after each question
+     before the time runs out.
+    </p>
+
+    <p style="font-size:15px">
+     The <strong>Submit answer</strong> button will appear
+     at the bottom of each question.
+    </p>
+
+    <p style="font-size:14px">
+     Make sure you submit your answer before the countdown ends!
+    </p>
+   </div>`;
+ }else{
+  $("questionArea").innerHTML=`
+   <div class="waiting-question">
+    Waiting for the first question. Start the quiz when ready.
+   </div>`;
  }
+
+ $("timer").textContent="";
+ return;
+}
 
  const type=questionType(q);
  const canAnswer=!host&&!answerSent&&!revealed;
