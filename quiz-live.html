@@ -419,6 +419,7 @@ const supabase=createClient("https://gprdmwjqgyrvqrgjkycc.supabase.co","sb_publi
 const $=id=>document.getElementById(id),p=new URLSearchParams(location.search),sid=p.get("session"),token=sessionStorage.getItem("quiz_token_"+sid);let host=false,questions=[],polling=false,answerSent=false;
 let activeQuestionId=null,activeQuestionRevealed=false,questionClock=null,leaderboardActionTimer=null;
 let revealRequestedFor="",leaderboardVisible=false,latestPlayers=[];
+let lastPlayerRenderKey="";
 let noticeTimer=null,noticeHideTimer=null;
 
 let paperCorrection={
@@ -1116,6 +1117,37 @@ async function poll(){
 
    answerSent=!!data.my_answer;
 
+ // Build a key representing the actual question state.
+ const renderKey=[
+  data.status,
+  data.question?.id||"",
+  data.answer_revealed?"revealed":"hidden",
+  data.question_started_at||"",
+  data.my_answer?"answered":"not-answered",
+  data.results_published?"published":"unpublished"
+ ].join("|");
+
+ // Rebuild the question only when its state changes.
+ if(renderKey!==lastPlayerRenderKey){
+
+  lastPlayerRenderKey=renderKey;
+
+  if(data.status==="finished"){
+
+   if(data.results_published){
+    location.href="quiz-results.html?session="+encodeURIComponent(sid);
+    return;
+   }
+
+   $("questionTitle").textContent="Quiz completed";
+   $("timer").textContent="";
+   $("questionArea").innerHTML=`
+    <div class="waiting-question">
+     Waiting for the announcement of the final scores.
+    </div>`;
+
+  }else{
+
    render(
     data.question,
     data.answer_revealed,
@@ -1123,20 +1155,14 @@ async function poll(){
     data.my_answer
    );
 
-   if(data.status==="finished"){
-    if(data.results_published){
-     location.href="quiz-results.html?session="+encodeURIComponent(sid);
-     return;
-    }
+  }
+ }
 
-    $("questionTitle").textContent="Quiz completed";
-    $("timer").textContent="";
-
-    $("questionArea").innerHTML=`
-     <div class="waiting-question">
-      Waiting for the announcement of the final scores.
-     </div>`;
-   }
+ // Redirect when the teacher publishes the results.
+ if(data.status==="finished"&&data.results_published){
+  location.href="quiz-results.html?session="+encodeURIComponent(sid);
+  return;
+ }
   }
 
  }finally{
