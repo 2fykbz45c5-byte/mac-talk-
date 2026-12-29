@@ -784,7 +784,37 @@ function renderCorrectionActions(q){
    Both
   </button>`;
 }
+async function finishQuizBeforePaperCorrection(){
+ if(!host)return;
 
+ const{data:session,error:loadError}=await supabase
+  .from("quiz_sessions")
+  .select("status")
+  .eq("id",sid)
+  .single();
+
+ if(loadError){
+  notice("Could not check quiz status: "+loadError.message);
+  return;
+ }
+
+ if(session.status!=="finished"){
+  const{error}=await supabase.rpc("quiz_finish_session",{
+   p_session_id:sid
+  });
+
+  if(error){
+   notice("Could not finish quiz: "+error.message);
+   return;
+  }
+ }
+
+ $("finish").disabled=true;
+ $("finish").textContent="Exam finished";
+ $("status").textContent="Quiz finished · Correct paper students or review results.";
+
+ showPaperCorrection();
+}
 async function finishQuiz(){
  if(!host)return;
 
@@ -1080,7 +1110,7 @@ if(nextQuestionButton)nextQuestionButton.addEventListener("click",async()=>{
  if(!next){notice("This is the last question.");return;}
  try{await openQuestion(next.id);}catch(e){notice(e.message);}
 });
-$("questionArea").addEventListener("click",e=>{
+$("questionArea").addEventListener("click",async e=>{
  const flow=e.target.closest("[data-flow]");
  if(flow&&host){
   e.preventDefault();
@@ -1091,9 +1121,9 @@ $("questionArea").addEventListener("click",e=>{
 
   // 1. Correct paper students
   if(action==="paper"){
-   showPaperCorrection();
-   return;
-  }
+ await finishQuizBeforePaperCorrection();
+ return;
+}
 
   // 2. Show classement only
   if(action==="ranking"){
