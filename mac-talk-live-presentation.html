@@ -19,6 +19,20 @@
 .slide-stage:fullscreen,.slide-stage.mobile-fullscreen{width:100vw;height:100vh;height:100dvh;min-height:0;max-height:none;border-radius:0;padding:12px;background:#07111f;display:grid;place-items:center;overflow:hidden}
 .slide-stage:fullscreen canvas,.slide-stage.mobile-fullscreen canvas{max-width:100%!important;max-height:100%!important;width:auto!important;height:auto!important;object-fit:contain}
 .slide-stage:fullscreen .pptxjs-viewer,.slide-stage.mobile-fullscreen .pptxjs-viewer{width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important}
+/* Presenter-only private notes and slide controls. Never added to audience markup. */
+.presenter-tools{position:absolute;z-index:8;left:14px;right:14px;bottom:14px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;opacity:0;pointer-events:none;transition:opacity .18s}
+.slide-stage:hover .presenter-tools,.slide-stage:focus-within .presenter-tools,.slide-stage:fullscreen .presenter-tools,.slide-stage.mobile-fullscreen .presenter-tools{opacity:1;pointer-events:auto}
+.presenter-tools .tool-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.presenter-tools button{padding:10px 13px;background:#ffc629;color:#10243e;box-shadow:0 5px 18px #0004}
+.presenter-notes{width:min(310px,42vw);background:#10243eeb;border:1px solid #ffffff55;border-radius:12px;padding:10px;box-shadow:0 8px 25px #0005}
+.presenter-notes label{display:block;color:#fff;font-size:11px;font-weight:800;margin:0 0 6px;letter-spacing:.5px}
+.presenter-notes textarea{display:block;width:100%;height:76px;resize:vertical;border:1px solid #ffffff55;border-radius:8px;padding:9px;background:#fff;color:#182638;font:13px/1.45 Inter, sans-serif;outline:none}
+.presenter-notes small{display:block;color:#d9e4f2;font-size:10px;margin-top:5px}
+.presenter-notes-standalone{margin-top:14px;background:#f8fbff;border:1px solid var(--line);border-radius:13px;padding:13px}
+.presenter-notes-standalone label{display:block;color:var(--navy);font-size:12px;font-weight:800;margin-bottom:7px}
+.presenter-notes-standalone textarea{width:100%;min-height:90px;resize:vertical;border:1px solid #d8e0ea;border-radius:10px;padding:11px;font:13px/1.5 Inter,sans-serif;color:var(--ink)}
+.slide-stage:fullscreen .presenter-tools,.slide-stage.mobile-fullscreen .presenter-tools{opacity:1;pointer-events:auto}
+@media(max-width:560px){.presenter-tools{left:7px;right:7px;bottom:7px;align-items:stretch;flex-direction:column-reverse}.presenter-notes{width:100%}.presenter-notes textarea{height:58px}.presenter-tools .tool-nav{justify-content:center}.presenter-tools button{padding:9px 11px;font-size:12px}}
 .qr-fullscreen{position:fixed;inset:0;z-index:1000;background:#fff;color:var(--navy);display:none;align-items:center;justify-content:center;flex-direction:column;gap:18px;padding:24px;text-align:center}
 .qr-fullscreen.open{display:flex}
 .qr-fullscreen:fullscreen{display:flex;width:100vw;height:100vh;background:#fff}
@@ -71,7 +85,13 @@
     </aside>
     <section class="panel viewer-panel">
       <div class="viewer-head"><h2 id="presenterDocTitle">Presentation preview</h2><span class="status"><span class="dot" id="presenterConnDot"></span><span id="presenterConnText">Not connected</span></span></div>
-      <div class="slide-stage" id="presenterStage"><div class="empty-state"><div class="empty-icon">▤</div><h3>Your slides will appear here</h3><p>Choose a PDF or PowerPoint file to preview it. Create a room to prepare the audience QR code.</p></div></div>
+      <div class="slide-stage" id="presenterStage"><div class="empty-state"><div class="empty-icon">▤</div><h3>Your slides will appear here</h3><p>Choose a PDF or PowerPoint file to preview it. Create a room to prepare the audience QR code.</p></div>
+        <div class="presenter-tools" id="presenterTools">
+          <div class="tool-nav"><button type="button" id="overlayPrevBtn">← Previous</button><button type="button" id="overlayNextBtn">Next →</button><button type="button" id="overlayExitBtn">Exit full screen</button></div>
+          <div class="presenter-notes"><label for="presenterNotesFull">PRIVATE PRESENTER NOTES</label><textarea id="presenterNotesFull" placeholder="Write your speaking notes here…"></textarea><small>Only visible to you. Never shared with the audience.</small></div>
+        </div>
+      </div>
+      <div class="presenter-notes-standalone"><label for="presenterNotes">YOUR PRIVATE PRESENTATION NOTES</label><textarea id="presenterNotes" placeholder="Write reminders, key points, or what you want to say on each slide…"></textarea><p class="hint">These notes are saved on this device and are not visible to people viewing the presentation.</p></div>
       <div class="controls">
         <button class="light" id="firstBtn" disabled>First</button><button class="light" id="prevBtn" disabled>← Previous</button><span class="slide-count" id="presenterSlideCount">Slide — / —</span><button class="primary" id="nextBtn" disabled>Next →</button><button class="light" id="lastBtn" disabled>Last</button><button class="dark" id="presenterFullBtn">Full screen</button>
       </div>
@@ -114,6 +134,8 @@ const DEFAULT_SUPABASE_URL='https://gprdmwjqgyrvqrgjkycc.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY='sb_publishable_uBlQa2v-VS9OYVRk3FEE4A_CwmVPVH4';
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 function toast(msg){const el=$('toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2800)}
+function syncPresenterNotes(value){$('presenterNotes').value=value;$('presenterNotesFull').value=value;try{localStorage.setItem('mactalk_presenter_private_notes',value)}catch(e){}}
+function loadPresenterNotes(){let value='';try{value=localStorage.getItem('mactalk_presenter_private_notes')||''}catch(e){}syncPresenterNotes(value)}
 function setStatus(dot,textEl,kind,label){dot.className='dot'+(kind?' '+kind:'');textEl.textContent=label}
 function randomHex(bytes=32){const a=new Uint8Array(bytes);crypto.getRandomValues(a);return [...a].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function randomRoom(){const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';const a=new Uint8Array(8);crypto.getRandomValues(a);return [...a].map(x=>chars[x%chars.length]).join('')}
@@ -134,7 +156,7 @@ function showAudience(){
 function slideTotal(){return state.format==='pptx'?(state.pptxViewer?.slideCount||0):(state.pdf?.numPages||0)}
 function setPresenterControls(){const n=slideTotal();['firstBtn','prevBtn','nextBtn','lastBtn'].forEach(id=>$(id).disabled=!n);$('presenterSlideCount').textContent=n?`Slide ${state.page} / ${n}`:'Slide — / —';$('firstBtn').disabled=!n||state.page<=1;$('prevBtn').disabled=!n||state.page<=1;$('nextBtn').disabled=!n||state.page>=n;$('lastBtn').disabled=!n||state.page>=n}
 function stageMessage(stage,title,msg){stage.innerHTML=`<div class="empty-state"><div class="empty-icon">▤</div><h3>${title}</h3><p>${msg}</p></div>`}
-async function renderPdf(pdf,page,stage){if(!pdf)return;const token=++state.lastRender;const p=await pdf.getPage(page);const rect=stage.getBoundingClientRect();const maxW=Math.max(200,rect.width-28),maxH=Math.max(200,rect.height-24);const base=p.getViewport({scale:1});const scale=Math.min(maxW/base.width,maxH/base.height,2.4);const viewport=p.getViewport({scale});const canvas=document.createElement('canvas');const ctx=canvas.getContext('2d',{alpha:false});const dpr=Math.min(window.devicePixelRatio||1,2);canvas.width=Math.floor(viewport.width*dpr);canvas.height=Math.floor(viewport.height*dpr);canvas.style.width=Math.floor(viewport.width)+'px';canvas.style.height=Math.floor(viewport.height)+'px';await p.render({canvasContext:ctx,viewport, transform:dpr===1?null:[dpr,0,0,dpr,0,0]}).promise;if(token!==state.lastRender)return;stage.replaceChildren(canvas)}
+async function renderPdf(pdf,page,stage){if(!pdf)return;const token=++state.lastRender;const p=await pdf.getPage(page);const rect=stage.getBoundingClientRect();const maxW=Math.max(200,rect.width-28),maxH=Math.max(200,rect.height-24);const base=p.getViewport({scale:1});const scale=Math.min(maxW/base.width,maxH/base.height,2.4);const viewport=p.getViewport({scale});const canvas=document.createElement('canvas');const ctx=canvas.getContext('2d',{alpha:false});const dpr=Math.min(window.devicePixelRatio||1,2);canvas.width=Math.floor(viewport.width*dpr);canvas.height=Math.floor(viewport.height*dpr);canvas.style.width=Math.floor(viewport.width)+'px';canvas.style.height=Math.floor(viewport.height)+'px';await p.render({canvasContext:ctx,viewport, transform:dpr===1?null:[dpr,0,0,dpr,0,0]}).promise;if(token!==state.lastRender)return;const overlay=stage.id==='presenterStage'?$('presenterTools'):null;stage.replaceChildren(canvas);if(overlay)stage.appendChild(overlay)}
 async function loadLocalPdf(file){
   const isPptx=file.name.toLowerCase().endsWith('.pptx')||file.type==='application/vnd.openxmlformats-officedocument.presentationml.presentation';
   const isPdf=file.name.toLowerCase().endsWith('.pdf')||file.type==='application/pdf';
@@ -240,9 +262,15 @@ async function openQrFullscreen(){
 async function closeQrFullscreen(){const modal=$('qrFullscreen');modal.classList.remove('open');if(document.fullscreenElement===modal){try{await document.exitFullscreen()}catch(e){}}}
 $('pdfInput').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{await loadLocalPdf(f)}catch(err){toast(err.message||'Could not read PDF.');$('fileName').textContent='Unable to read this file.'}});
 $('createBtn').addEventListener('click',createRoom);$('saveConfigBtn').addEventListener('click',saveConfig);$('copyLinkBtn').addEventListener('click',copyLink);$('startBtn').addEventListener('click',startPresentation);$('endBtn').addEventListener('click',endPresentation);
+$('presenterNotes').addEventListener('input',e=>syncPresenterNotes(e.target.value));
+$('presenterNotesFull').addEventListener('input',e=>syncPresenterNotes(e.target.value));
+$('overlayPrevBtn').addEventListener('click',()=>goToSlide(state.page-1));
+$('overlayNextBtn').addEventListener('click',()=>goToSlide(state.page+1));
+$('overlayExitBtn').addEventListener('click',async()=>{if(document.fullscreenElement=== $('presenterStage')){try{await document.exitFullscreen()}catch(e){}}else $('presenterStage').classList.remove('mobile-fullscreen')});
 $('firstBtn').addEventListener('click',()=>goToSlide(1));$('prevBtn').addEventListener('click',()=>goToSlide(state.page-1));$('nextBtn').addEventListener('click',()=>goToSlide(state.page+1));$('lastBtn').addEventListener('click',()=>goToSlide(state.pdf?.numPages||1));$('presenterFullBtn').addEventListener('click',()=>fullScreen($('presenterStage')));$('qrFullBtn').addEventListener('click',openQrFullscreen);$('qrCloseBtn').addEventListener('click',closeQrFullscreen);$('audienceFullBtn').addEventListener('click',()=>fullScreen($('audienceStage')));
 if($('switchModeBtn'))$('switchModeBtn').addEventListener('click',()=>{if(state.mode==='presenter'){const url=new URL(location.href);url.searchParams.set('mode','audience');if(state.room)url.searchParams.set('room',state.room);history.pushState({},'',url);loadAudience()}});
 $('titleInput').addEventListener('input',()=>{if(!state.room)$('presenterDocTitle').textContent=$('titleInput').value||'Presentation preview'});
+document.addEventListener('keydown',e=>{if(state.mode!=='presenter')return;const tag=(document.activeElement?.tagName||'').toLowerCase();if(tag==='textarea'||tag==='input')return;if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();goToSlide(state.page+1)}else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();goToSlide(state.page-1)}else if(e.key==='Escape'&&$('presenterStage').classList.contains('mobile-fullscreen'))$('presenterStage').classList.remove('mobile-fullscreen')});
 document.addEventListener('fullscreenchange',()=>{
   if(!document.fullscreenElement)$('qrFullscreen').classList.remove('open');
   if(state.mode==='audience' && state.audiencePdf && state.row?.status==='live'){
@@ -253,6 +281,7 @@ window.addEventListener('resize',()=>{if(state.mode==='presenter'&&state.pdf)ren
 window.addEventListener('online',()=>{if(state.mode==='audience')setStatus($('audienceDot'),$('audienceStatus'),'on','Network online — syncing');else setStatus($('presenterConnDot'),$('presenterConnText'),'on','Network online')});
 window.addEventListener('offline',()=>{if(state.mode==='audience')setStatus($('audienceDot'),$('audienceStatus'),'off','Offline — reconnecting');else setStatus($('presenterConnDot'),$('presenterConnText'),'off','Offline')});
 loadConfig();
+loadPresenterNotes();
 if(new URLSearchParams(location.search).get('mode')==='audience'||new URLSearchParams(location.search).has('room'))loadAudience();else showPresenter();
 })();
 </script>
