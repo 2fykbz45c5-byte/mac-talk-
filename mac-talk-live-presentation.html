@@ -187,9 +187,23 @@ async function loadAudiencePdf(row){
 async function subscribeAudience(){if(state.audienceChannel)await state.client.removeChannel(state.audienceChannel);state.audienceChannel=state.client.channel('mt-room-'+state.room,{config:{presence:{key:'audience-'+randomHex(8)}}});state.audienceChannel.on('postgres_changes',{event:'*',schema:'public',table:'live_presentations',filter:`room_code=eq.${state.room}`},async payload=>{state.row=payload.new;if(state.row.status==='ended'){showEnded();return}if(state.row.pdf_path&&state.row.status==='live'){try{await loadAudiencePdf(state.row)}catch(e){console.error(e);$('audienceMessage').textContent='Unable to load slide. Reconnecting…'}}else if(state.row.status==='waiting'){waitingAudience()}}).on('presence',{event:'sync'},()=>{}).subscribe(async status=>{if(status==='SUBSCRIBED'){setStatus($('audienceDot'),$('audienceStatus'),'on','Connected');await state.audienceChannel.track({role:'audience'});if(state.row)await loadAudiencePdf(state.row)}else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){setStatus($('audienceDot'),$('audienceStatus'),'off','Reconnecting…')}})}
 function fullScreen(el){if(document.fullscreenElement){document.exitFullscreen?.()}else{el.requestFullscreen?.().catch(()=>toast('Full screen is not available in this browser.'))}}
 async function openQrFullscreen(){
-  if(!$('qrBox').querySelector('canvas, img')){toast('Create the room first to generate its QR code.');return}
-  const modal=$('qrFullscreen');$('qrLarge').replaceChildren($('qrBox').querySelector('canvas, img').cloneNode(true));$('qrRoomLarge').textContent='ROOM '+state.room;$('qrUrlLarge').textContent=$('accessLink').textContent;modal.classList.add('open');
-  try{if(!document.fullscreenElement&&modal.requestFullscreen)await modal.requestFullscreen()}catch(e){/* The full-page overlay remains available when browser fullscreen is blocked. */}
+  if(!state.room||!$('accessLink').textContent){toast('Create the room first to generate its QR code.');return}
+  if(typeof QRCode==='undefined'){toast('QR code library did not load. Refresh the page and try again.');return}
+  const modal=$('qrFullscreen');
+  const qrLarge=$('qrLarge');
+  // Re-create the QR directly in the large container. Cloning a canvas
+  // does not copy its drawn pixels, which caused the blank QR previously.
+  qrLarge.replaceChildren();
+  const qrText=$('accessLink').textContent;
+  new QRCode(qrLarge,{text:qrText,width:440,height:440,colorDark:'#10243e',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.H});
+  $('qrRoomLarge').textContent='ROOM '+state.room;
+  $('qrUrlLarge').textContent=qrText;
+  modal.classList.add('open');
+  try{
+    if(!document.fullscreenElement&&modal.requestFullscreen)await modal.requestFullscreen();
+  }catch(e){
+    // The fixed overlay remains visible if native fullscreen is blocked.
+  }
 }
 async function closeQrFullscreen(){const modal=$('qrFullscreen');modal.classList.remove('open');if(document.fullscreenElement===modal){try{await document.exitFullscreen()}catch(e){}}}
 $('pdfInput').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{await loadLocalPdf(f)}catch(err){toast(err.message||'Could not read PDF.');$('fileName').textContent='Unable to read this file.'}});
