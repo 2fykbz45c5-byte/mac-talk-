@@ -87,7 +87,9 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const state = { client:null, pdf:null, pptxViewer:null, format:null, file:null, room:null, secret:null, row:null, channel:null, mode:'presenter', page:1, audiencePage:1, audiencePdf:null, audiencePptxViewer:null, audienceChannel:null, presenceTimer:null, started:false, lastRender:0 };
-const CONFIG_URL_KEY='https://gprdmwjqgyrvqrgjkycc.supabase.co', CONFIG_ANON_KEY='sb_publishable_uBlQa2v-VS9OYVRk3FEE4A_CwmVPVH4';
+const CONFIG_URL_KEY='mactalk_supabase_url', CONFIG_ANON_KEY='mactalk_supabase_anon';
+const DEFAULT_SUPABASE_URL='https://gprdmwjqgyrvqrgjkycc.supabase.co';
+const DEFAULT_SUPABASE_ANON_KEY='sb_publishable_uBlQa2v-VS9OYVRk3FEE4A_CwmVPVH4';
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 function toast(msg){const el=$('toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2800)}
 function setStatus(dot,textEl,kind,label){dot.className='dot'+(kind?' '+kind:'');textEl.textContent=label}
@@ -96,7 +98,7 @@ function randomRoom(){const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';const a=new
 async function sha256(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function getClient(){const url=$('supabaseUrl').value.trim(),key=$('supabaseKey').value.trim();if(!url||!key)throw Error('Add your Supabase Project URL and public anon key first.');if(!window.supabase)throw Error('Supabase library did not load. Check your internet connection.');return window.supabase.createClient(url,key,{realtime:{params:{eventsPerSecond:20}}})}
 function saveConfig(){localStorage.setItem(CONFIG_URL_KEY,$('supabaseUrl').value.trim());localStorage.setItem(CONFIG_ANON_KEY,$('supabaseKey').value.trim());try{state.client=getClient();setStatus($('presenterConnDot'),$('presenterConnText'),'on','Supabase configured');toast('Supabase configuration saved on this device.')}catch(e){toast(e.message)}}
-function loadConfig(){$('supabaseUrl').value=localStorage.getItem(CONFIG_URL_KEY)||'';$('supabaseKey').value=localStorage.getItem(CONFIG_ANON_KEY)||''}
+function loadConfig(){$('supabaseUrl').value=localStorage.getItem(CONFIG_URL_KEY)||DEFAULT_SUPABASE_URL;$('supabaseKey').value=localStorage.getItem(CONFIG_ANON_KEY)||DEFAULT_SUPABASE_ANON_KEY;}
 function showPresenter(){state.mode='presenter';$('presenterPage').classList.remove('hidden');$('audiencePage').classList.add('hidden');$('switchModeBtn').textContent='Audience mode'}
 function showAudience(){state.mode='audience';$('presenterPage').classList.add('hidden');$('audiencePage').classList.remove('hidden');$('switchModeBtn').textContent='Presenter mode'}
 function slideTotal(){return state.format==='pptx'?(state.pptxViewer?.slideCount||0):(state.pdf?.numPages||0)}
