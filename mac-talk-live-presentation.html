@@ -14,11 +14,11 @@
 .slide-stage .pptxjs-viewer{width:100%!important;height:100%!important;max-width:100%;max-height:100%;background:transparent!important;overflow:hidden!important}
 .slide-stage .pptxjs-mode-slideshow{width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:transparent!important}
 .slide-stage .pptxjs-slide-wrap{max-width:100%!important;max-height:100%!important}
-.slide-stage .pptxjs-slide{max-width:100%!important;max-height:100%!important;margin:auto!important}.empty-state{color:#d9e4f2;text-align:center;padding:30px;max-width:420px}.empty-icon{font-size:42px;margin-bottom:12px}.empty-state h3{margin:0 0 8px;color:white}.empty-state p{font-size:13px;line-height:1.6;color:#aabbd0;margin:0}.controls{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:9px;padding-top:14px}.slide-count{font-size:13px;font-weight:800;color:var(--navy);min-width:100px;text-align:center}.hint{font-size:11px;color:var(--muted);text-align:center;margin-top:12px}.audience-shell{max-width:1100px}.audience-banner{background:white;border:1px solid var(--line);border-radius:15px;padding:15px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.audience-banner h2{font-size:17px;margin:0 0 5px;color:var(--navy)}.audience-banner p{margin:0;color:var(--muted);font-size:12px}.audience-viewer .slide-stage{height:min(74vh,760px)}
+.slide-stage .pptxjs-slide{max-width:100%!important;max-height:100%!important;margin:auto!important}.empty-state{color:#d9e4f2;text-align:center;padding:30px;max-width:420px}.empty-icon{font-size:42px;margin-bottom:12px}.empty-state h3{margin:0 0 8px;color:white}.empty-state p{font-size:13px;line-height:1.6;color:#aabbd0;margin:0}.controls{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:9px;padding-top:14px}.slide-count{font-size:13px;font-weight:800;color:var(--navy);min-width:100px;text-align:center}.hint{font-size:11px;color:var(--muted);text-align:center;margin-top:12px}.audience-shell{max-width:1100px}.audience-shell .hero{margin-bottom:12px}.audience-shell .foot{display:none}.audience-banner{background:white;border:1px solid var(--line);border-radius:15px;padding:15px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.audience-banner h2{font-size:17px;margin:0 0 5px;color:var(--navy)}.audience-banner p{margin:0;color:var(--muted);font-size:12px}.audience-viewer .slide-stage{height:min(74vh,760px)}
 /* Full-screen slide viewing keeps the original slide proportions, including portrait pages. */
-.slide-stage:fullscreen{width:100vw;height:100vh;min-height:0;max-height:none;border-radius:0;padding:16px;background:#07111f;display:grid;place-items:center}
-.slide-stage:fullscreen canvas{max-width:100%;max-height:100%;width:auto!important;height:auto!important;object-fit:contain}
-.slide-stage:fullscreen .pptxjs-viewer{width:100%!important;height:100%!important}
+.slide-stage:fullscreen,.slide-stage.mobile-fullscreen{width:100vw;height:100vh;height:100dvh;min-height:0;max-height:none;border-radius:0;padding:12px;background:#07111f;display:grid;place-items:center;overflow:hidden}
+.slide-stage:fullscreen canvas,.slide-stage.mobile-fullscreen canvas{max-width:100%!important;max-height:100%!important;width:auto!important;height:auto!important;object-fit:contain}
+.slide-stage:fullscreen .pptxjs-viewer,.slide-stage.mobile-fullscreen .pptxjs-viewer{width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important}
 .qr-fullscreen{position:fixed;inset:0;z-index:1000;background:#fff;color:var(--navy);display:none;align-items:center;justify-content:center;flex-direction:column;gap:18px;padding:24px;text-align:center}
 .qr-fullscreen.open{display:flex}
 .qr-fullscreen:fullscreen{display:flex;width:100vw;height:100vh;background:#fff}
@@ -34,7 +34,7 @@
 <body>
 <header class="topbar">
   <div class="brand"><div class="brand-mark">M</div><span>Mac&amp;Talk Live Presentation</span></div>
-  <div class="top-actions"><span>Present together. Follow anywhere.</span><button class="yellow small" id="switchModeBtn">Audience mode</button></div>
+  <div class="top-actions"><span>Present together. Follow anywhere.</span></div>
 </header>
 <main class="shell" id="presenterPage">
   <section class="hero"><div><div class="eyebrow">Live presentation room</div><h1>Bring every screen together.</h1><p>Upload your PDF, share the room QR code, and control the slides from one device.</p></div><span class="mode-pill">PRESENTER MODE</span></section>
@@ -122,7 +122,15 @@ function getClient(){const url=$('supabaseUrl').value.trim(),key=$('supabaseKey'
 function saveConfig(){localStorage.setItem(CONFIG_URL_KEY,$('supabaseUrl').value.trim());localStorage.setItem(CONFIG_ANON_KEY,$('supabaseKey').value.trim());try{state.client=getClient();setStatus($('presenterConnDot'),$('presenterConnText'),'on','Supabase configured');toast('Supabase configuration saved on this device.')}catch(e){toast(e.message)}}
 function loadConfig(){$('supabaseUrl').value=localStorage.getItem(CONFIG_URL_KEY)||DEFAULT_SUPABASE_URL;$('supabaseKey').value=localStorage.getItem(CONFIG_ANON_KEY)||DEFAULT_SUPABASE_ANON_KEY;}
 function showPresenter(){state.mode='presenter';$('presenterPage').classList.remove('hidden');$('audiencePage').classList.add('hidden');$('switchModeBtn').textContent='Audience mode'}
-function showAudience(){state.mode='audience';$('presenterPage').classList.add('hidden');$('audiencePage').classList.remove('hidden');$('switchModeBtn').textContent='Presenter mode'}
+function showAudience(){
+  state.mode='audience';
+  $('presenterPage').classList.add('hidden');
+  $('audiencePage').classList.remove('hidden');
+  // A QR visitor is always a read-only audience member. Do not expose
+  // any mode switch or presenter controls on this route.
+  const switcher=$('switchModeBtn');
+  if(switcher)switcher.remove();
+}
 function slideTotal(){return state.format==='pptx'?(state.pptxViewer?.slideCount||0):(state.pdf?.numPages||0)}
 function setPresenterControls(){const n=slideTotal();['firstBtn','prevBtn','nextBtn','lastBtn'].forEach(id=>$(id).disabled=!n);$('presenterSlideCount').textContent=n?`Slide ${state.page} / ${n}`:'Slide — / —';$('firstBtn').disabled=!n||state.page<=1;$('prevBtn').disabled=!n||state.page<=1;$('nextBtn').disabled=!n||state.page>=n;$('lastBtn').disabled=!n||state.page>=n}
 function stageMessage(stage,title,msg){stage.innerHTML=`<div class="empty-state"><div class="empty-icon">▤</div><h3>${title}</h3><p>${msg}</p></div>`}
@@ -185,7 +193,31 @@ async function loadAudiencePdf(row){
   $('audienceMessage').textContent='Following the live presentation';
 }
 async function subscribeAudience(){if(state.audienceChannel)await state.client.removeChannel(state.audienceChannel);state.audienceChannel=state.client.channel('mt-room-'+state.room,{config:{presence:{key:'audience-'+randomHex(8)}}});state.audienceChannel.on('postgres_changes',{event:'*',schema:'public',table:'live_presentations',filter:`room_code=eq.${state.room}`},async payload=>{state.row=payload.new;if(state.row.status==='ended'){showEnded();return}if(state.row.pdf_path&&state.row.status==='live'){try{await loadAudiencePdf(state.row)}catch(e){console.error(e);$('audienceMessage').textContent='Unable to load slide. Reconnecting…'}}else if(state.row.status==='waiting'){waitingAudience()}}).on('presence',{event:'sync'},()=>{}).subscribe(async status=>{if(status==='SUBSCRIBED'){setStatus($('audienceDot'),$('audienceStatus'),'on','Connected');await state.audienceChannel.track({role:'audience'});if(state.row)await loadAudiencePdf(state.row)}else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){setStatus($('audienceDot'),$('audienceStatus'),'off','Reconnecting…')}})}
-function fullScreen(el){if(document.fullscreenElement){document.exitFullscreen?.()}else{el.requestFullscreen?.().catch(()=>toast('Full screen is not available in this browser.'))}}
+async function fullScreen(el){
+  const isAudience=el && el.id==='audienceStage';
+  if(document.fullscreenElement===el){
+    try{await document.exitFullscreen()}catch(e){}
+    return;
+  }
+  if(el.classList.contains('mobile-fullscreen')){
+    el.classList.remove('mobile-fullscreen');
+    if(isAudience && state.audiencePdf && state.row?.status==='live') await renderPdf(state.audiencePdf,state.audiencePage,el);
+    return;
+  }
+  try{
+    if(el.requestFullscreen){
+      await el.requestFullscreen();
+    }else{
+      // iOS Safari and some mobile browsers do not implement the Fullscreen API.
+      el.classList.add('mobile-fullscreen');
+    }
+  }catch(e){
+    el.classList.add('mobile-fullscreen');
+  }
+  if(isAudience && state.audiencePdf && state.row?.status==='live'){
+    requestAnimationFrame(()=>renderPdf(state.audiencePdf,state.audiencePage,el));
+  }
+}
 async function openQrFullscreen(){
   if(!state.room||!$('accessLink').textContent){toast('Create the room first to generate its QR code.');return}
   if(typeof QRCode==='undefined'){toast('QR code library did not load. Refresh the page and try again.');return}
@@ -209,9 +241,14 @@ async function closeQrFullscreen(){const modal=$('qrFullscreen');modal.classList
 $('pdfInput').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{await loadLocalPdf(f)}catch(err){toast(err.message||'Could not read PDF.');$('fileName').textContent='Unable to read this file.'}});
 $('createBtn').addEventListener('click',createRoom);$('saveConfigBtn').addEventListener('click',saveConfig);$('copyLinkBtn').addEventListener('click',copyLink);$('startBtn').addEventListener('click',startPresentation);$('endBtn').addEventListener('click',endPresentation);
 $('firstBtn').addEventListener('click',()=>goToSlide(1));$('prevBtn').addEventListener('click',()=>goToSlide(state.page-1));$('nextBtn').addEventListener('click',()=>goToSlide(state.page+1));$('lastBtn').addEventListener('click',()=>goToSlide(state.pdf?.numPages||1));$('presenterFullBtn').addEventListener('click',()=>fullScreen($('presenterStage')));$('qrFullBtn').addEventListener('click',openQrFullscreen);$('qrCloseBtn').addEventListener('click',closeQrFullscreen);$('audienceFullBtn').addEventListener('click',()=>fullScreen($('audienceStage')));
-$('switchModeBtn').addEventListener('click',()=>{if(state.mode==='presenter'){const url=new URL(location.href);url.searchParams.set('mode','audience');if(state.room)url.searchParams.set('room',state.room);history.pushState({},'',url);loadAudience()}else{history.pushState({},'',location.pathname);showPresenter()}});
+if($('switchModeBtn'))$('switchModeBtn').addEventListener('click',()=>{if(state.mode==='presenter'){const url=new URL(location.href);url.searchParams.set('mode','audience');if(state.room)url.searchParams.set('room',state.room);history.pushState({},'',url);loadAudience()}});
 $('titleInput').addEventListener('input',()=>{if(!state.room)$('presenterDocTitle').textContent=$('titleInput').value||'Presentation preview'});
-document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)$('qrFullscreen').classList.remove('open')});
+document.addEventListener('fullscreenchange',()=>{
+  if(!document.fullscreenElement)$('qrFullscreen').classList.remove('open');
+  if(state.mode==='audience' && state.audiencePdf && state.row?.status==='live'){
+    requestAnimationFrame(()=>renderPdf(state.audiencePdf,state.audiencePage,$('audienceStage')));
+  }
+});
 window.addEventListener('resize',()=>{if(state.mode==='presenter'&&state.pdf)renderPdf(state.pdf,state.page,$('presenterStage'));else if(state.mode==='audience'&&state.audiencePdf&&state.row?.status==='live')renderPdf(state.audiencePdf,state.audiencePage,$('audienceStage'))});
 window.addEventListener('online',()=>{if(state.mode==='audience')setStatus($('audienceDot'),$('audienceStatus'),'on','Network online — syncing');else setStatus($('presenterConnDot'),$('presenterConnText'),'on','Network online')});
 window.addEventListener('offline',()=>{if(state.mode==='audience')setStatus($('audienceDot'),$('audienceStatus'),'off','Offline — reconnecting');else setStatus($('presenterConnDot'),$('presenterConnText'),'off','Offline')});
